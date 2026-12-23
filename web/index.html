@@ -128,6 +128,10 @@
   <h3>Why claiming takes two steps</h3>
   <p>A run is public once it is shown, so someone could copy it. That is why you first send a sealed fingerprint of
   your run, and open it a few seconds later. A copy is always later than yours, and on a tie the earlier one wins.</p>
+  <h3>Fixing the game without breaking a record</h3>
+  <p>All levels share one physics engine on the chain, so a fix reaches every level at once. The contract lets a new
+  engine in only after it has replayed the record of every open level on it and found each result unchanged. The engine
+  room lists the updates it accepted and one it refused.</p>
   <h3>Limits you should know</h3>
   <ul>
     <li><b>Testnet only.</b> The XLM here is free test money with no value.</li>
@@ -139,9 +143,10 @@
     <li>A creator could hold back a faster run and use it from another account to win their own prize back.</li>
   </ul>
   <h3>What a prize here buys</h3>
-  <p>The fastest sequence of buttons that the contract can verify, found by hand or by a tool, as in a tool-assisted
-  speedrun. The project's own code includes a program that searches for fast runs. A creator who wants a contest
-  played only by hand cannot get one from a replay alone.</p>
+  <p>The fastest sequence of buttons for a level. This is an open category, by hand or with tools, as in a
+  tool-assisted speedrun. Nobody has to judge who or what pressed the buttons: the contract replays every run before it
+  counts, so a creator can allow tools and still pay only for a run that works. The project's own code includes a
+  program that searches for fast runs. A contest played only by hand would need a referee as well.</p>
   <h3>Your test account</h3>
   <div id="account-info"></div>
   <p class="small">The art, sounds, font and game code were made for this site (MIT licence). To talk to Stellar it uses
