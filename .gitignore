@@ -5,3 +5,6 @@ node_modules/
 *.log
 .stellar/
 test_snapshots/
+
+# Pictures that `npm run test:web -- --shots` writes, for looking at and not for the repository.
+web/screenshots/
