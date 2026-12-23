@@ -2,16 +2,15 @@
 // The whole story on Stellar testnet, from nothing, in about eight minutes.
 //
 //   node scripts/demo-live.mjs          run it and print links
-//   node scripts/demo-live.mjs --save   also write them to EVIDENCE.md
+//   node scripts/demo-live.mjs --save   also update EVIDENCE.md
 //
 // It makes fresh friendbot-funded accounts and a hub of its own with a very
 // short timelock, checks every claim, and stops with an error if one is false.
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
 import { Address, xdr } from "@stellar/stellar-sdk";
 import { HUB_ERRORS, commitmentFor, newSalt } from "../client/hub.mjs";
 import { loadEngine } from "../engine-web/engine.mjs";
-import { pathOf } from "./lib/paths.mjs";
+import { link, saveEvidence } from "./lib/evidence.mjs";
 import { levelsWithRuns } from "./lib/runs.mjs";
 import {
   XLM, accounts, balanceOf, createHub, explorer, hubCaller, ledgerKey, levelCaller, metricsOf,
@@ -21,7 +20,7 @@ import {
 const POT = 100n * XLM;
 const TIMELOCK = 3;
 /** Two bounties end during the demo, the others stay open for a day. */
-const SHORT = 72;
+const SHORT = 90;
 const LONG = 17_280;
 
 const report = [];
@@ -118,7 +117,9 @@ assert.equal(await balanceOf(hub.id), 2n * POT);
 await refusedLocally("AlreadySettled", "settle", { level: contested.id });
 
 console.log("\nEvery check passed.");
-if (process.argv.includes("--save")) save();
+if (process.argv.includes("--save")) {
+  saveEvidence("demo", "node scripts/demo-live.mjs --save", report.slice(1));
+}
 
 // --- steps ---------------------------------------------------------------
 
@@ -190,7 +191,7 @@ function ticksOf(level, inputs) {
 
 function step(title) {
   console.log(`\n${title}`);
-  report.push(`\n## ${title}\n`);
+  report.push("", `### ${title}`, "");
 }
 function line(text, link) {
   console.log(`  ${text}${link ? `\n    ${link}` : ""}`);
@@ -201,24 +202,11 @@ function note(text) {
 }
 function contract(name, id) {
   line(`${name}: ${id}`);
-  report.push(`- ${name}: [\`${id}\`](${explorer.contract(id)})`);
+  report.push(`- ${name}: ${link(id, explorer.contract(id))}`);
 }
 function tx(text, hash, sent) {
   const cpu = sent && metricsOf(sent.response).cpu_insn;
   const cost = cpu ? ` (${(cpu / 1e6).toFixed(1)}M instructions)` : "";
   line(`${text}${cost}`, explorer.tx(hash));
-  report.push(`- ${text}${cost}: [\`${hash}\`](${explorer.tx(hash)})`);
-}
-function save() {
-  const intro = [
-    "# Evidence on Stellar testnet",
-    "",
-    `Written by \`node scripts/demo-live.mjs --save\` on ${new Date().toISOString().slice(0, 10)}.`,
-    "Every line below was checked by that script while it ran; run it again to get your own.",
-    "The accounts are fresh and scripted, and the runs come from `tools/solver.mjs`: this shows",
-    "that the contracts work, not that people used them. Testnet is reset from time to time, and",
-    "then these links stop working.",
-  ];
-  writeFileSync(pathOf("EVIDENCE.md"), `${[...intro, ...report].join("\n")}\n`);
-  console.log("wrote EVIDENCE.md");
+  report.push(`- ${text}${cost}: ${link(hash, explorer.tx(hash))}`);
 }

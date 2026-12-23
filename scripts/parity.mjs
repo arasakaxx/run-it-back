@@ -7,6 +7,7 @@
 //   node scripts/parity.mjs --write         also rewrite tests/vectors.txt
 //   node scripts/parity.mjs --testnet       also replay cases on the deployed
 //                                           contract (reads deployment.json)
+//                                           and update EVIDENCE.md
 //
 // `cargo test` replays tests/vectors.txt on the contract Wasm in the Soroban
 // test host, and `npm test` replays it on the browser build.
@@ -15,6 +16,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { loadEngine } from "../engine-web/engine.mjs";
 import { clearingCases, heaviestCases, randomCases } from "./lib/cases.mjs";
+import { link, saveEvidence } from "./lib/evidence.mjs";
 import { pathOf } from "./lib/paths.mjs";
 
 const { values: options } = parseArgs({
@@ -71,6 +73,7 @@ function replayNatively(list) {
       stdio: ["pipe", "pipe", "inherit"],
     },
   );
+  if (run.error?.code === "ENOENT") throw new Error("this check needs Rust: cargo is not on the PATH");
   if (run.error || run.status !== 0) throw run.error ?? new Error("the native engine failed");
   return run.stdout.trimEnd().split("\n");
 }
@@ -107,6 +110,10 @@ async function replayOnTestnet() {
   // Real transactions: two clearing runs and the 3,600-tick run.
   const { runner } = await accounts(["runner"]);
   const chosen = [0, 1, handmade.length - 1];
+  const report = [
+    `- Native Rust and Wasm in Node agree on ${cases.length} cases.`,
+    `- The deployed contract agrees on ${simulated.length} of them, simulated by the RPC server.`,
+  ];
   for (const i of chosen) {
     const { level: bytes, inputs, name } = cases[i];
     const sent = await level.send("replay_with", { level: bytes, inputs }, runner.signer);
@@ -115,7 +122,12 @@ async function replayOnTestnet() {
     const cpu = (metricsOf(sent.response).cpu_insn / 1e6).toFixed(2);
     console.log(`testnet transaction: ${name}, ${sent.value.ticks} ticks, ${cpu}M instructions`);
     console.log(`  ${explorer.tx(sent.txHash)}`);
+    report.push(
+      `- Transaction: ${name}, ${sent.value.ticks} ticks, ${cpu}M instructions charged: ` +
+      link(sent.txHash, explorer.tx(sent.txHash)),
+    );
   }
+  saveEvidence("parity", "node scripts/parity.mjs --testnet", report);
 }
 
 function hex(bytes) {

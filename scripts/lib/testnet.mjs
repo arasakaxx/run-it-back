@@ -185,14 +185,18 @@ export async function sendRefused(hub, method, args, signer, { levels, reads = [
   throw new Error(`${method} was expected to fail but succeeded`);
 }
 
-/** The outermost contract error among a failed transaction's diagnostic events. */
+/**
+ * The outermost contract error among a failed transaction's diagnostic events.
+ * Any other kind of error means the transaction failed for the wrong reason,
+ * such as an entry missing from the hand-made footprint.
+ */
 function contractErrorIn(response) {
   let code;
   for (const { event } of response.diagnosticEventsXdr ?? []) {
     for (const topic of event.body.v0.topics) {
-      if (topic.type === "scvError" && topic.error.type === "sceContract") {
-        code = topic.error.contractCode;
-      }
+      if (topic.type !== "scvError") continue;
+      if (topic.error.type !== "sceContract") throw new Error(`failed with ${topic.error.type}`);
+      code = topic.error.contractCode;
     }
   }
   return code;

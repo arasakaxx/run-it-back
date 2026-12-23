@@ -1,0 +1,37 @@
+{
+  "network": "testnet",
+  "passphrase": "Test SDF Network ; September 2015",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "hub": "CASSTMUDOY26NUXZF6IZGKL5YC4IYCAEHIN66CVUQDEEV6ZCS7GLEGZE",
+  "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+  "hubWasmHash": "d8a0a9034e399b6ee7392db22bddadd12a48d26aca705eac7c7b2751f62d032a",
+  "engineWasmHash": "fe8b7f9d99b3c56bd730acdc2884e820a4e40c5593d3097af5469b30ab98ccb3",
+  "createdBy": "e4792ef379016a4f118f1c1e3c9680037f9c1e6afde851ee07871764aa18d4eb",
+  "levels": [
+    {
+      "name": "First Steps",
+      "address": "CA7WZLYVUU7JSGQ6W2GM5KHVVA3S2Z3M4CMXOOCEL2FWICAL2N4NEXOV",
+      "tx": "8655703a0de7a115efc5e686e2154874bde8b5b3ecdcc8978ddf68cfce7ff876"
+    },
+    {
+      "name": "Star Hop",
+      "address": "CDRAMTIWII3OSQYXYZLMVF2POFHLEEIUFZ25EPRRAYSG6JMXDQ7QFQSN",
+      "tx": "341efd9f0a53a893edeb7257d1e651631bdc413d12fdcd4235fe7a7ac07e96a5"
+    },
+    {
+      "name": "Saw Alley",
+      "address": "CCYJ7MC7PCVWQGHGN7PBYGMH5BIOVOCCUROYCV66DU4Q5UOVX67D7BYC",
+      "tx": "f846b5d149da13490d6b91320eb5e7752ba744714a7ede4a04f21de053b3773e"
+    },
+    {
+      "name": "Spring Shaft",
+      "address": "CADKQJZYP4KJJMUB3VYQB7Y2ZALRMMEG5CPS2Y7IB6G2EKPDATKDBX4L",
+      "tx": "13e20192e825fbb3dac45a6852210849191b4c86f8efc15e1839475659f27b79"
+    },
+    {
+      "name": "Overhang",
+      "address": "CB6WKFWSHUVSXXYKG4RL3CD27FCJUI4KODN77BDSHQK3LIG7WYSWJMUK",
+      "tx": "6e004b73d228b3bdfc760f026f34ab450cc8dca6dc16071ec53ff9ac1c540a5e"
+    }
+  ]
+}
