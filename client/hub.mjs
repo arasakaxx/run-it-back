@@ -30,8 +30,8 @@ const COMMIT_DOMAIN = new TextEncoder().encode("run-it-back/run1");
 
 /**
  * A call the network refused. `code` is a HUB_ERRORS key when the hub itself
- * refused. `stale` means that the ledger changed between simulating and running
- * the transaction, and simulating again is likely to help. `response` is the
+ * refused. `stale` means that the ledger moved on between preparing and running
+ * the transaction, and preparing it again is likely to help. `response` is the
  * RPC server's record of a transaction that failed on-chain.
  */
 export class CallError extends Error {
@@ -103,14 +103,7 @@ export class ContractCaller {
    * simulated and signed again, up to five times. `attempts` says how often.
    */
   async send(method, args, signer) {
-    for (let attempts = 1; ; attempts++) {
-      try {
-        return { ...(await this.#sendOnce(method, args, signer)), attempts };
-      } catch (error) {
-        if (!error.stale || attempts === MAX_ATTEMPTS) throw error;
-        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY));
-      }
-    }
+    return whileStale(() => this.#sendOnce(method, args, signer));
   }
 
   async #sendOnce(method, args, { source, signTransaction }) {
@@ -160,6 +153,22 @@ export class ContractCaller {
   #decode(method, value) {
     const native = this.spec.funcResToNative(method, value);
     return native instanceof contract.Ok ? native.unwrap() : native;
+  }
+}
+
+/**
+ * Run `attempt`, which prepares, signs and sends one transaction, again for as
+ * long as it fails as stale, up to five times. Resolves with what it returned and
+ * `attempts`, how often it ran.
+ */
+export async function whileStale(attempt, delay = RETRY_DELAY) {
+  for (let attempts = 1; ; attempts++) {
+    try {
+      return { ...(await attempt()), attempts };
+    } catch (error) {
+      if (!error.stale || attempts === MAX_ATTEMPTS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
   }
 }
 

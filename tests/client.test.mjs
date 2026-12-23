@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { Address, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Account, Address, Keypair, Operation, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import { ContractCaller, HUB_ERRORS, commitmentFor, failureOf, newSalt, readSpec } from "../client/hub.mjs";
+import { sendOperation, signerOf } from "../scripts/lib/testnet.mjs";
 
 const file = (path) => readFileSync(new URL(`../${path}`, import.meta.url));
 const PLAYER = "GCSJL3V3RPIZDCTSK5SYAEHT7MBDZQ4HZV2NPFS4SIDFJMBEMGPPT6OU";
@@ -70,4 +71,39 @@ test("only a refusal by a contract is final; any other failure is worth another 
   assert.deepEqual(failureOf(response({ type: "sceContract", contractCode: 5 }, refused)), { code: 13, stale: false });
   assert.deepEqual(failureOf(response({ type: "sceStorage" }, refused)), { code: undefined, stale: true });
   assert.deepEqual(failureOf(response()), { code: undefined, stale: true });
+});
+
+/** An RPC server that turns down the first `refusals` transactions, giving `why`. */
+function busyServer(refusals, why) {
+  const sent = [];
+  return {
+    sent,
+    getAccount: async (address) => new Account(address, String(100 + sent.length)),
+    prepareTransaction: async (transaction) => transaction,
+    sendTransaction: async (transaction) => {
+      sent.push(transaction.sequence);
+      return sent.length > refusals
+        ? { status: "PENDING", hash: `tx${sent.length}` }
+        : { status: "ERROR", hash: `tx${sent.length}`, errorResult: { result: { type: why } } };
+    },
+    pollTransaction: async () => ({ status: "SUCCESS", ledger: 7 }),
+  };
+}
+
+test("an upload that comes too late for its sequence number is prepared again and resent", async () => {
+  const signer = signerOf(Keypair.random());
+  const send = (rpcServer) => sendOperation(Operation.bumpSequence({ bumpTo: "0" }), signer, { rpcServer, delay: 1 });
+
+  const late = busyServer(2, "txBadSeq");
+  const { txHash, attempts } = await send(late);
+  assert.deepEqual([txHash, attempts], ["tx3", 3]);
+  assert.deepEqual(late.sent, ["101", "102", "103"], "the account is read again each time");
+
+  const stuck = busyServer(Infinity, "txBadSeq");
+  await assert.rejects(send(stuck), /did not accept the transaction: txBadSeq/);
+  assert.equal(stuck.sent.length, 5, "it gives up after five tries");
+
+  const poor = busyServer(Infinity, "txInsufficientBalance");
+  await assert.rejects(send(poor), /txInsufficientBalance/);
+  assert.equal(poor.sent.length, 1, "any other refusal is final");
 });

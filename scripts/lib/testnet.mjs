@@ -4,7 +4,7 @@ import {
   Address, Asset, BASE_FEE, Keypair, Networks, Operation, SorobanDataBuilder, TransactionBuilder, contract,
   hash, scValToNative, xdr,
 } from "@stellar/stellar-sdk";
-import { ContractCaller, TESTNET, readSpec, submit } from "../../client/hub.mjs";
+import { ContractCaller, TESTNET, readSpec, submit, whileStale } from "../../client/hub.mjs";
 import { RPC_URLS, fund, server, sleep } from "./network.mjs";
 import { pathOf, readWasm } from "./paths.mjs";
 
@@ -65,16 +65,23 @@ export async function accounts(roles, file) {
   }
 }
 
-async function sendOperation(operation, { source, signTransaction }) {
-  const account = await server.getAccount(source);
-  const transaction = new TransactionBuilder(account, {
-    fee: BASE_FEE,
-    networkPassphrase: network.passphrase,
-  })
-    .addOperation(operation)
-    .setTimeout(60)
-    .build();
-  return submit(server, network, await server.prepareTransaction(transaction), signTransaction);
+/**
+ * Send one operation from an account. A server that is a ledger behind can give
+ * an old sequence number; then the account is read again and the operation resent.
+ * `rpcServer` and `delay` are for tests.
+ */
+export function sendOperation(operation, { source, signTransaction }, { rpcServer = server, delay } = {}) {
+  return whileStale(async () => {
+    const account = await rpcServer.getAccount(source);
+    const transaction = new TransactionBuilder(account, {
+      fee: BASE_FEE,
+      networkPassphrase: network.passphrase,
+    })
+      .addOperation(operation)
+      .setTimeout(60)
+      .build();
+    return submit(rpcServer, network, await rpcServer.prepareTransaction(transaction), signTransaction);
+  }, delay);
 }
 
 /** Upload a Wasm file from artifacts/. Returns its hash and the transaction. */
@@ -158,8 +165,7 @@ export async function sendRefused(hub, method, args, signer, { levels, reads = [
       subInvocations: [],
     }),
   });
-  const account = await server.getAccount(signer.source);
-  const transaction = new TransactionBuilder(account, {
+  const build = (account) => new TransactionBuilder(account, {
     fee: String(XLM), // covers the resource fee below; the unused part is not charged
     networkPassphrase: network.passphrase,
   })
@@ -175,7 +181,8 @@ export async function sendRefused(hub, method, args, signer, { levels, reads = [
     .build();
 
   try {
-    await submit(server, network, transaction, signer.signTransaction);
+    await whileStale(async () =>
+      submit(server, network, build(await server.getAccount(signer.source)), signer.signTransaction));
   } catch (error) {
     // Any other failure is the wrong one, such as an entry that is missing
     // from the hand-made footprint.
