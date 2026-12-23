@@ -2,7 +2,11 @@
 // hunting for it. The chain is played by a stand-in here, so that every state of
 // the result card, the claim, the publish panel and the engine room can be shown.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { SHIPPED } from "../../levels/shipped.mjs";
+
+/** The engine the standing hub runs, so the stand-in chain shows a real code hash. */
+const ENGINE = JSON.parse(readFileSync(new URL("../../deployment.json", import.meta.url), "utf8")).engineWasmHash;
 import { DESKTOP, PHONE, drive, layoutFaults, leave, playNth, shot, visit, watchBear } from "./harness.mjs";
 
 const SIZES = [[1366, 625], [1280, 680], [1440, 720], [1536, 730]];
@@ -148,7 +152,7 @@ function hiddenParts(page, selector) {
 
 /** A chain that agrees with everything, and publishing that ends when the test says so. */
 function standIn(page) {
-  return page.evaluate(() => {
+  return page.evaluate((engine) => {
     const app = window.runItBack;
     const { tick, stateHash } = app.stage.attempt.now;
     window.answer = { cleared: true, ticks: tick, state_hash: stateHash, death: 0 };
@@ -158,7 +162,7 @@ function standIn(page) {
       smallestPrize: async () => 300_000_000n,
       limits: async () => ({ levels: 30, ticks: 18_000 }),
       engineRoom: async () => ({
-        engine: "0".repeat(64), pending: null, config: { timelock_ledgers: 720 }, open: Array(8).fill("C"), version: 1, latest: app.world.latest,
+        engine, pending: null, config: { timelock_ledgers: 720 }, open: Array(8).fill("C"), version: 1, latest: app.world.latest,
       }),
       hub: { view: async () => true },
     };
@@ -169,5 +173,5 @@ function standIn(page) {
         succeed: () => resolve({ address: app.level?.address ?? app.world.first().address, txHash: "5".repeat(64), creator: "G".repeat(56) }),
       };
     });
-  });
+  }, ENGINE);
 }
