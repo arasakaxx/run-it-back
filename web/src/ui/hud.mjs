@@ -15,7 +15,7 @@ export class Hud {
     $("hud-name").textContent = name;
     const wide = (text) => h("span", { class: "wide-only" }, text);
     const narrow = (text) => h("span", { class: "narrow-only" }, text);
-    $("hud-record").replaceChildren(...(level ? [wide("Record "), narrow("Best "), seconds(level.record.ticks)] : ["Test play"]));
+    $("hud-record").replaceChildren(...(level ? [wide("Record "), narrow("Beat "), seconds(level.record.ticks)] : ["Test play"]));
     $("hud-prize").replaceChildren(...(level
       ? [`${xlm(level.info.pot)} XLM`,
         wide(`, ${phase.ended ? "bounty ended" : phase.claimsClosed ? "claims closed" : timeLeft(phase.deadline)}`)]

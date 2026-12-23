@@ -20,6 +20,7 @@ import { AnyServer } from "../web/src/rpc.mjs";
 import { Track, openLevel } from "../web/src/run.mjs";
 import { createStore } from "../web/src/store.mjs";
 import { SECONDS_PER_LEDGER, explain, toStroops, xlm } from "../web/src/text.mjs";
+import { World } from "../web/src/world.mjs";
 import { history, snapshot } from "../web/vendor/data.mjs";
 
 test("any display rate gives 60 ticks a second, and a stall gives no rush", () => {
@@ -371,6 +372,19 @@ test("two tabs claiming the same level: one does it, the other follows", async (
   assert.deepEqual([a.step, b.step], ["done", "done"]);
   assert.equal(b.revealTx, a.revealTx);
   assert.deepEqual(seen, ["elsewhere", "done"]);
+});
+
+test("an accepted claim is the record at once, and never replaces a faster one", () => {
+  let changes = 0;
+  const world = new World(() => changes++);
+  const [{ address, record }] = world.list();
+  const claim = { level: address, player: ME, ticks: record.ticks - 10, inputs: "0a0b" };
+  world.taken(claim);
+  assert.deepEqual(world.levels.get(address).record, { holder: ME, ticks: record.ticks - 10, inputs: Uint8Array.from([10, 11]) });
+  world.taken({ ...claim, player: "slower", ticks: record.ticks - 5 });
+  assert.equal(world.levels.get(address).record.holder, ME);
+  world.taken({ ...claim, level: "a level this page does not know" });
+  assert.equal(changes, 1);
 });
 
 // --- what the browser remembers ---------------------------------------------

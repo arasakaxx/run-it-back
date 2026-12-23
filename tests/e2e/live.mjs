@@ -251,7 +251,8 @@ export async function liveTests(suite, browser, url) {
     for (const tab of [page, twin]) await tab.getByRole("button", { name: "Claim the record" }).click();
     await twin.waitForFunction(() => /already being claimed/.test(document.querySelector("#result").textContent), null, { timeout: 20_000 });
     for (const tab of [page, twin]) {
-      await tab.waitForFunction(() => /The record is yours/.test(document.querySelector("#result").textContent), null, { timeout: 90_000 });
+      const hud = await tab.waitForFunction(() => /The record is yours/.test(document.querySelector("#result").textContent) && document.querySelector("#hud-record").innerText, null, { timeout: 90_000 });
+      assert.equal(await hud.jsonValue(), `Record ${(SHIPPED[2].bestTicks / 60).toFixed(3)}`, "the number over the level is the new record");
     }
     const links = await Promise.all([page, twin].map((tab) => tab.getByRole("link", { name: "the replay" }).getAttribute("href")));
     assert.equal(links[0], links[1]);

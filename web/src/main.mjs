@@ -251,6 +251,7 @@ class App {
     await this.world.refreshLevel(claim.level).catch(() => {}); // the list catches up later
   }
   #claimChanged(claim) {
+    if (claim.step === "done") this.world.taken(claim);
     const pill = $("claim-pill");
     pill.textContent = claim.step === "done" ? "Record claimed" : claim.refused !== undefined ? "Claim refused" : claim.trouble ? "Claim paused" : "Claiming…";
     const watched = this.result.showing === "claim";

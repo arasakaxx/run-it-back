@@ -74,7 +74,15 @@ export async function lowWindowTests(suite, browser, url) {
         await show({ refused });
         await see("#result .bad", `refusal ${refused}`);
       }
-      await show({ step: "done", revealTx: TX });
+      // The numbers over the level change with the card, not when the chain is read again.
+      const before = await page.innerText("#hud-record");
+      const after = await page.evaluate(([tx, inputs]) => {
+        const { level, claims } = window.runItBack;
+        claims.onChange({ level: level.address, name: level.name, player: "G", ticks: 515, previous: 626, inputs, commitTx: tx, revealTx: tx, step: "done" });
+        return document.querySelector("#hud-record").innerText;
+      }, [TX, Buffer.from(SHIPPED[0].best).toString("hex")]);
+      const label = device === PHONE ? "Beat" : "Record";
+      assert.deepEqual([before, after], [`${label} 10.433`, `${label} 8.583`]);
       await see("#result .good", "the record is taken");
       await see("#result .links", "links to the transactions");
       await see(buttons("#result"), "buttons at the end");
