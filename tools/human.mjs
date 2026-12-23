@@ -1,0 +1,313 @@
+#!/usr/bin/env node
+// Runs a person could play.
+//
+//   node tools/human.mjs                 every shipped level
+//   node tools/human.mjs "First Lantern" one of them
+//
+// humanRun() searches like the solver, but every candidate drags along its own
+// mistakes: for each button change so far, a copy of the run in which that one
+// change came `margin` ticks early, and one in which it came late. A candidate
+// survives only while all of its copies are alive and keeping up. So whatever
+// comes out clears the level with any single change off by that much. Presses
+// are also kept apart, and a jump is only pressed after standing for a moment.
+//
+// windows() then measures each jump of a run, and playAttempts() plays the run
+// the way people replay a route: press at the same place, not at the same tick,
+// with random timing errors. That gives a success rate, a measure of difficulty.
+//
+// None of this is a person. It is a yardstick for comparing levels.
+import { pathToFileURL } from "node:url";
+import { BUTTON, decodeInputs, encodeInputs, loadEngine } from "../engine-web/engine.mjs";
+import { MOVES, planner } from "./lib/field.mjs";
+import { STATUS, hazardCycle, random, read } from "./lib/snapshot.mjs";
+import { spread } from "./solver.mjs";
+
+const { JUMP } = BUTTON;
+const HOLD = 4; // ticks per search step; margins must be smaller
+const TAIL = 45; // ticks a late copy may take to finish after the run itself
+
+/** How people play. Times are in ticks. */
+export const STYLES = {
+  // Somebody seeing the level for the first time, who still gets it right.
+  opening: { margin: 3, start: 30, between: 8, settle: 8 },
+  // Somebody who has learned the level.
+  confident: { margin: 2, start: 8, between: 8, settle: 0 },
+};
+
+/**
+ * One mask per tick, or null. `route` is a list of [column, row] tiles to visit
+ * in order, to make the run take the way a newcomer would.
+ */
+export function humanRun(engine, level, style = STYLES.confident, { route = [], beam = 250, plan } = {}) {
+  plan ??= planner(engine, level, route);
+  const sim = engine.play(level);
+  const cycle = hazardCycle(level);
+  const { margin, start, between, settle } = style;
+
+  /** Play one mask from a copy's state; null if it dies or, later, falls behind. */
+  const go = (copy, mask, ticks) => {
+    if (copy.cleared || ticks === 0) return copy;
+    sim.load(copy.snap);
+    const status = sim.step(mask, ticks);
+    if (status === STATUS.CLEARED) return { ...copy, cleared: true };
+    if (status !== STATUS.RUNNING) return null;
+    const snap = sim.save();
+    const state = read(snap);
+    return { snap, state, stop: plan.advance(copy.state, state, copy.stop) };
+  };
+  const finishes = (copy, mask) => {
+    for (let t = 0; copy && !copy.cleared && t < TAIL; t += HOLD) copy = go(copy, mask, HOLD);
+    return copy?.cleared === true;
+  };
+
+  const snap = sim.save();
+  const spawn = { snap, state: read(snap), stop: 0 };
+  let front = [{ main: spawn, before: spawn, copies: [], mask: 0, since: 99, stood: 0, edges: 0, from: null }];
+  const seen = new Set();
+  for (let tick = 0; tick < engine.constants.MAX_TICKS && front.length; tick += HOLD) {
+    const next = [];
+    for (const node of front) {
+      for (const mask of MOVES) {
+        const change = mask !== node.mask;
+        if (change) {
+          if (tick < start || node.since < between) continue;
+          if (mask & JUMP & ~node.mask && (!node.main.state.grounded || node.stood < settle)) continue;
+        }
+        const main = go(node.main, mask, HOLD);
+        if (!main) continue;
+        let copies = [];
+        let fine = true;
+        for (const copy of node.copies) {
+          const moved = go(copy, mask, HOLD);
+          if (!moved) { fine = false; break; }
+          copies.push(moved);
+        }
+        if (!fine) continue;
+        if (change) {
+          const early = go(go(node.before, node.mask, HOLD - margin) ?? {}, mask, margin);
+          const early2 = early && go(early, mask, HOLD);
+          const late = go(node.main, node.mask, margin);
+          const late2 = late && go(late, mask, HOLD - margin);
+          if (!early2 || !late2) continue;
+          copies.push(early2, late2);
+        }
+        const edges = node.edges + (change ? 1 : 0);
+        if (main.cleared) {
+          if (!copies.every((copy) => finishes(copy, mask))) continue;
+          const run = trace({ mask, from: node });
+          if (tolerance(engine, level, run, margin) >= margin) return centred(engine, level, run, margin);
+          continue;
+        }
+        const left = plan.ticksToGo(main.state, main.stop);
+        if (!copies.every((copy) => copy.cleared || plan.ticksToGo(copy.state, copy.stop) < left + 32)) continue;
+        copies = extremes(copies);
+        const { state } = main;
+        const stood = state.grounded ? node.stood + HOLD : 0;
+        const id = `${state.x >> 9},${state.y >> 9},${state.vx >> 7},${state.vy >> 8},${mask},${state.stars},${main.stop},${Math.min(stood, settle)},${Math.min(tick, start)},${Math.min(change ? HOLD : node.since + HOLD, between)},${tick % cycle}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        next.push({
+          main, before: node.main, copies, mask, edges, stood, from: node,
+          since: change ? HOLD : node.since + HOLD,
+          place: (state.x >> 12) * 65536 + ((state.y >> 12) + 64) * 256 + state.stars,
+          score: left + 3 * edges, // of two equal ways, the one with fewer presses
+        });
+      }
+    }
+    front = spread(next, beam, 10);
+  }
+  return null;
+}
+
+/** Copies in the same state except for x behave alike, so the outermost two will do. */
+function extremes(copies) {
+  const groups = new Map();
+  for (const copy of copies) {
+    if (copy.cleared) continue;
+    const { x, y, vx, vy, flags, stars } = copy.state;
+    const id = `${y},${vx},${vy},${flags},${stars},${copy.stop}`;
+    const group = groups.get(id) ?? { low: copy, high: copy };
+    if (x < group.low.state.x) group.low = copy;
+    if (x > group.high.state.x) group.high = copy;
+    groups.set(id, group);
+  }
+  return [...groups.values()].flatMap(({ low, high }) => (low === high ? [low] : [low, high]));
+}
+
+function trace(node) {
+  const masks = [];
+  for (; node.from; node = node.from) masks.push(node.mask);
+  return masks.reverse().flatMap((mask) => Array(HOLD).fill(mask));
+}
+
+/** Ticks at which the buttons change. */
+export const changes = (masks) => masks.flatMap((mask, t) => (mask !== (masks[t - 1] ?? 0) ? [t] : []));
+
+/** The run with the changes numbered `from` to `to` moved by `by` ticks. */
+function shifted(masks, by, from, to = from) {
+  const at = changes(masks);
+  const when = at.map((t, i) => (i >= from && i <= to ? Math.max(0, t + by) : t));
+  const out = [];
+  let mask = 0;
+  for (let t = 0; t < masks.length + TAIL; t++) {
+    when.forEach((moment, i) => {
+      if (moment === t) mask = masks[at[i]];
+    });
+    out.push(mask);
+  }
+  return out;
+}
+
+const clearsShifted = (engine, level, masks, ...how) =>
+  engine.replay(level, encodeInputs(shifted(masks, ...how))).cleared;
+
+/** For every jump: the numbers of the changes that press and let go of it, and its slack each way. */
+function jumps(engine, level, masks) {
+  const at = changes(masks);
+  return at.flatMap((t, from) => {
+    if (!(masks[t] & JUMP) || masks[t - 1] & JUMP) return [];
+    let to = from;
+    while (to + 1 < at.length && masks[at[to]] & JUMP) to++;
+    const reach = (sign) => {
+      let n = 0;
+      while (n < 30 && clearsShifted(engine, level, masks, sign * (n + 1), from, to)) n++;
+      return n;
+    };
+    return [{ tick: t, from, to, early: reach(-1), late: reach(1) }];
+  });
+}
+
+/**
+ * People aim for the middle of what works, searches for the edge of it. Moves
+ * each jump towards the middle of its window while the run stays as tolerant.
+ */
+function centred(engine, level, masks, margin) {
+  const trimmed = (run) => run.slice(0, engine.replay(level, encodeInputs(run)).ticks);
+  let run = trimmed(masks);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let j = 0; j < jumps(engine, level, run).length; j++) {
+      const { from, to, early, late } = jumps(engine, level, run)[j];
+      for (let by = Math.trunc((late - early) / 2); Math.abs(by) >= 1; by = Math.trunc(by / 2)) {
+        const moved = shifted(run, by, from, to);
+        if (!engine.replay(level, encodeInputs(moved)).cleared) continue;
+        if (changes(moved).length !== changes(run).length) continue; // ran into its neighbour
+        if (tolerance(engine, level, trimmed(moved), margin) < margin) continue;
+        run = trimmed(moved);
+        break;
+      }
+    }
+  }
+  return run;
+}
+
+/** The largest m such that every single button change may be off by up to m ticks. */
+export function tolerance(engine, level, masks, most = 10) {
+  const count = changes(masks).length;
+  for (let m = 1; m <= most; m++) {
+    for (let i = 0; i < count; i++) {
+      if (!clearsShifted(engine, level, masks, m, i) || !clearsShifted(engine, level, masks, -m, i)) return m - 1;
+    }
+  }
+  return most;
+}
+
+/**
+ * For every jump: how many consecutive ticks would have worked for the press,
+ * with the length of the press and everything else unchanged. Counting stops at
+ * 30 on each side. The rest of the run is replayed blindly, so this is a lower
+ * bound: a person corrects on the way.
+ */
+export function windows(engine, level, masks) {
+  const states = record(engine, level, masks);
+  return jumps(engine, level, masks).map(({ tick, early, late }) => ({
+    tick, x: states[tick].x, y: states[tick].y, early, late, window: early + 1 + late,
+  }));
+}
+
+/** States before each tick, and after the last one. */
+export function record(engine, level, masks) {
+  const sim = engine.play(level);
+  const states = [read(sim.save())];
+  for (const mask of masks) {
+    if (sim.step(mask) !== STATUS.RUNNING) {
+      states.push(read(sim.save()));
+      break;
+    }
+    states.push(read(sim.save()));
+  }
+  return states;
+}
+
+/**
+ * Plays a run `attempts` times with timing errors (normally distributed,
+ * `spreadTicks` standard deviation). A change made while moving happens at the
+ * same place as in the run; one made while standing or in a jump happens after
+ * the same delay; one made after waiting for a hazard happens at the same phase.
+ */
+export function playAttempts(engine, level, masks, { spreadTicks, attempts = 300, seed = 1 }) {
+  const rand = random(seed);
+  const noise = () => spreadTicks * Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
+  const at = changes(masks);
+  const states = record(engine, level, masks);
+  const cycle = hazardCycle(level);
+  const times = [];
+  const deaths = [];
+  const sim = engine.play(level);
+  for (let n = 0; n < attempts; n++) {
+    sim.reset();
+    let mask = 0;
+    let status = STATUS.RUNNING;
+    let last = 0;
+    let state = states[0];
+    for (let i = 0; i <= at.length && status === STATUS.RUNNING; i++) {
+      const error = noise();
+      const wanted = i < at.length ? states[at[i]] : null;
+      const press = wanted && (masks[at[i]] & JUMP) !== 0 && !(mask & JUMP);
+      const delay = i < at.length ? at[i] - (at[i - 1] ?? 0) : Infinity;
+      const waited = wanted && Math.abs(wanted.vx) < 128 && delay > 12 && cycle > 1;
+      const inPlace = wanted && wanted.grounded && Math.abs(wanted.vx) >= 128;
+      while (status === STATUS.RUNNING) {
+        const since = state.tick - last;
+        if (!wanted) {
+          if (since > masks.length - last + 120) break;
+        } else if (since > delay + 60 && !(waited && since < delay + cycle)) {
+          break;
+        } else if (inPlace && Math.sign(state.vx) === Math.sign(wanted.vx)) {
+          const ahead = (state.x - wanted.x) * Math.sign(wanted.vx) - error * Math.abs(wanted.vx);
+          if (ahead > -320 && (!press || state.coyote > 0 || ahead > 6 * 640)) break;
+        } else if (waited) {
+          const phase = (((state.tick - at[i]) % cycle) + cycle) % cycle;
+          const off = phase > cycle / 2 ? phase - cycle : phase;
+          if (since > 6 && Math.abs(off - Math.round(error)) <= 1) break;
+        } else if (since >= delay + error && (!press || state.coyote > 0 || since > delay + error + 20)) {
+          break;
+        }
+        status = sim.step(mask);
+        state = read(sim.save());
+      }
+      if (i < at.length) mask = masks[at[i]];
+      last = state.tick;
+      if (status === STATUS.RUNNING) {
+        status = sim.step(mask);
+        state = read(sim.save());
+      }
+    }
+    if (status === STATUS.CLEARED) times.push(state.tick);
+    else deaths.push({ x: state.x, y: state.y, status });
+  }
+  times.sort((a, b) => a - b);
+  return { rate: times.length / attempts, times, deaths };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const { SHIPPED } = await import("../levels/shipped.mjs");
+  const engine = await loadEngine();
+  for (const { name, bytes, opening } of SHIPPED.filter((l) => !process.argv[2] || l.name === process.argv[2])) {
+    const masks = decodeInputs(opening);
+    const { ticks } = engine.replay(bytes, opening);
+    console.log(`${name}: opening ${ticks} ticks, any one change may be off by ${tolerance(engine, bytes, masks)}`);
+    for (const { tick, x, window } of windows(engine, bytes, masks)) {
+      console.log(`  jump at tick ${tick}, column ${(x / 4096).toFixed(1)}: ${window} ticks wide`);
+    }
+  }
+}
