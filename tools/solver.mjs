@@ -35,17 +35,39 @@ export function solve(engine, level, { beam = 1000, hold = 4, shave = true, wait
   return encodeInputs(shave ? shaveRun(engine, level, found) : found);
 }
 
-/** Several searches at different step sizes, all shaved; the best one wins. */
-export function solveBest(engine, level, { beam = 3000 } = {}) {
+/**
+ * Several searches at different step sizes, and any known clears (`from`, one
+ * mask per tick), all shaved; the best one wins, without its needless presses.
+ */
+export function solveBest(engine, level, { beam = 3000, from = [] } = {}) {
   const plan = planner(engine, level);
   let best = null;
-  for (const hold of [4, 3, 5, 2]) {
-    const found = search(engine, level, { beam, hold, plan });
+  for (const start of [...from, 4, 3, 5, 2]) {
+    const found = Array.isArray(start) ? start : search(engine, level, { beam, hold: start, plan });
     if (!found) continue;
     const run = shaveRun(engine, level, found);
     if (!best || run.length < best.length) best = run;
   }
-  return best && encodeInputs(best);
+  return best && encodeInputs(tidyRun(engine, level, best));
+}
+
+/** Fewer button changes at no cost in time: a fast run should not hop about for nothing. */
+export function tidyRun(engine, level, masks) {
+  const runs = [];
+  for (const mask of masks) {
+    if (runs.at(-1)?.mask === mask) runs.at(-1).ticks++;
+    else runs.push({ mask, ticks: 1 });
+  }
+  const flat = (list) => list.flatMap(({ mask, ticks }) => Array(ticks).fill(mask));
+  for (let i = 0; i < runs.length; i++) {
+    for (const mask of [runs[i - 1]?.mask, runs[i + 1]?.mask]) {
+      if (mask === undefined) continue;
+      const edit = flat(runs.map((run, j) => (j === i ? { ...run, mask } : run)));
+      const { cleared, ticks } = engine.replay(level, encodeInputs(edit));
+      if (cleared && ticks <= masks.length) return tidyRun(engine, level, edit.slice(0, ticks));
+    }
+  }
+  return masks;
 }
 
 /** One beam search. Returns one button mask per tick, or null. */
@@ -140,7 +162,8 @@ function* edits(run, at, size) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const { LEVELS } = await import("../levels/levels.mjs");
-  const shipped = await import("../levels/shipped.mjs").then((m) => m.SHIPPED, () => []);
+  const shipped = await import("../levels/shipped.mjs").then(
+    ({ SHIPPED }) => SHIPPED.map(({ name, level }) => ({ name, bytes: level })), () => []);
   const engine = await loadEngine();
   const args = process.argv.slice(2);
   const quick = args.includes("--quick");

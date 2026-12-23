@@ -19,6 +19,7 @@ const FAR = 1e6;
 
 const key = ({ x, y, vx, vy, flags }) =>
   ((((((x >> 10) * 256 + ((y >> 10) + 64)) * 8 + (vx >> 8) + 3) * 8) + (vy >> 9) + 4) * 8) + (flags & 7);
+const AROUND = [0, 256 * 512, -256 * 512, 512, -512]; // the same key one box right, left, down, up
 const cell = ({ x, y }) => (x >> 11) * 256 + (y >> 11) + 64;
 
 export function explore(engine, level, { limit = 1_500_000 } = {}) {
@@ -114,9 +115,15 @@ function fieldTo(graph, tiles) {
     reachable: sources.length > 0,
     sources,
     ticks(state) {
-      const node = graph.index.get(key(state));
-      const known = node === undefined ? -1 : steps[node];
-      return HOLD * (known >= 0 ? known : (nearby.get(cell(state)) ?? FAR) + 2);
+      // The best of the box and its neighbours: one representative per box
+      // makes a single box unreliable, most of all high up in the air.
+      const own = key(state);
+      let best = FAR;
+      for (const step of AROUND) {
+        const node = graph.index.get(own + step);
+        if (node !== undefined && steps[node] >= 0 && steps[node] < best) best = steps[node];
+      }
+      return HOLD * (best < FAR ? best : (nearby.get(cell(state)) ?? FAR) + 2);
     },
   };
 }

@@ -3,7 +3,7 @@
 //
 //   node tools/render.mjs "First Lantern" out.png          level and both runs
 //
-// Orange is the first run (the opening record), blue the second (the fast one).
+// Orange is the first run (the opening record), blue the second (the best one).
 // Rings mark jump presses; numbers count the seconds. Moving hazards are drawn
 // where they are at tick 0, with their path and turning points.
 import { crc32, deflateSync } from "node:zlib";
@@ -152,5 +152,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(1);
   }
   const engine = await loadEngine();
-  writeFileSync(file, render(engine, level.bytes, [level.opening, level.fast]));
+  writeFileSync(file, render(engine, level.level, [level.opening, level.best]));
 }

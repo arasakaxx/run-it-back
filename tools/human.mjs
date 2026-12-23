@@ -24,16 +24,21 @@ import { STATUS, hazardCycle, random, read } from "./lib/snapshot.mjs";
 const { JUMP } = BUTTON;
 const HOLD = 4; // ticks per search step; margins must be smaller
 const PER_TILE = 10; // candidates kept per tile, so that detours survive
-const BEHIND = 32; // ticks a copy may lag before it counts as lost, such as in a pit
+const BEHIND = 60; // ticks a copy may lag before it counts as lost, such as in a pit
 const LONGEST = 2700; // give up on runs of 45 seconds and more
 const TAIL = 45; // ticks a late copy may take to finish after the run itself
 
-/** How people play. Times are in ticks. */
+/**
+ * How people play. Times are in ticks: `margin` how far off any press may be,
+ * `between` the least time between two button changes, `settle` the least time
+ * on the ground before a jump. The clock starts with the first press, so a run
+ * never begins with waiting, and that first press cannot be early or late.
+ */
 export const STYLES = {
   // Somebody seeing the level for the first time, who still gets it right.
-  opening: { margin: 3, start: 30, between: 8, settle: 16 },
+  opening: { margin: 3, between: 8, settle: 16 },
   // Somebody who has learned the level.
-  confident: { margin: 2, start: 8, between: 8, settle: 0 },
+  confident: { margin: 2, between: 8, settle: 0 },
 };
 
 /**
@@ -41,11 +46,11 @@ export const STYLES = {
  * in order, to make the run take the way a newcomer would. If there is no run,
  * `trouble` (an object) is filled with the furthest state the search got to.
  */
-export function humanRun(engine, level, style = STYLES.confident, { route = [], beam = 500, plan, trouble } = {}) {
+export function humanRun(engine, level, style = STYLES.confident, { route = [], beam = 250, plan, trouble } = {}) {
   plan ??= planner(engine, level, route);
   const sim = engine.play(level);
   const cycle = hazardCycle(level);
-  const { margin, start, between, settle } = style;
+  const { margin, between, settle } = style;
 
   /** Play one mask from a copy's state; null if it dies or, later, falls behind. */
   const go = (copy, mask, ticks) => {
@@ -65,7 +70,7 @@ export function humanRun(engine, level, style = STYLES.confident, { route = [], 
 
   const snap = sim.save();
   const spawn = { snap, state: read(snap), stop: 0 };
-  let front = [{ main: spawn, before: spawn, copies: [], mask: 0, since: 99, stood: 0, edges: 0, from: null }];
+  let front = [{ main: spawn, before: spawn, copies: [], mask: 0, lag: 0, since: 99, stood: 0, edges: 0, from: null }];
   const seen = new Map();
   for (let tick = 0; tick < LONGEST && front.length; tick += HOLD) {
     // First where the run itself can go, best first; the copies cost far more.
@@ -73,8 +78,9 @@ export function humanRun(engine, level, style = STYLES.confident, { route = [], 
     for (const from of front) {
       for (const mask of MOVES) {
         const change = mask !== from.mask;
+        if (tick === 0 && mask === 0) continue;
         if (change) {
-          if (tick < start || from.since < between) continue;
+          if (from.since < between) continue;
           if (mask & JUMP & ~from.mask && (!from.main.state.grounded || from.stood < settle)) continue;
         }
         const main = go(from.main, mask, HOLD);
@@ -82,7 +88,7 @@ export function humanRun(engine, level, style = STYLES.confident, { route = [], 
         const edges = from.edges + (change ? 1 : 0);
         const left = main.cleared ? 0 : plan.ticksToGo(main.state, main.stop);
         if (left >= 1e6) continue; // cannot finish from here
-        options.push({ from, mask, change, main, edges, left, score: left + 3 * edges }); // fewer presses win a tie
+        options.push({ from, mask, change, main, edges, left, score: left + 3 * edges + from.lag }); // few presses, small mistakes
       }
     }
     options.sort((a, b) => a.score - b.score);
@@ -96,10 +102,11 @@ export function humanRun(engine, level, style = STYLES.confident, { route = [], 
       const since = change ? HOLD : from.since + HOLD;
       const waiting = Math.abs(state.vx) < 128 ? 0.5 : 0; // or those hurrying on crowd out those who wait
       const place = (state.x >> 12) * 65536 + ((state.y >> 12) + 64) * 256 + state.stars + waiting;
-      const id = `${state.x >> 9},${state.y >> 9},${state.vx >> 7},${state.vy >> 8},${mask},${state.stars},${main.stop},${Math.min(stood, settle)},${Math.min(tick, start)},${Math.min(since, between)},${tick % cycle}`;
+      const id = `${state.x >> 9},${state.y >> 9},${state.vx >> 7},${state.vy >> 8},${mask},${state.stars},${main.stop},${Math.min(stood, settle)},${Math.min(since, between)},${tick % cycle}`;
       if (!main.cleared && ((crowd.get(place) ?? 0) >= PER_TILE || (seen.get(id) ?? 0) >= 2)) continue;
-      const copies = mistakes(from, mask, change, main, left);
-      if (!copies) continue;
+      const all = mistakes(from, mask, change, main, left);
+      if (!all) continue;
+      const { copies, lag } = all;
       if (main.cleared) {
         if (!copies.every((copy) => finishes(copy, mask))) continue;
         const run = trace({ mask, from });
@@ -108,17 +115,17 @@ export function humanRun(engine, level, style = STYLES.confident, { route = [], 
       }
       seen.set(id, (seen.get(id) ?? 0) + 1);
       crowd.set(place, (crowd.get(place) ?? 0) + 1);
-      next.push({ main, before: from.main, copies, mask, edges, stood, since, from });
+      next.push({ main, before: from.main, copies, lag, mask, edges, stood, since, from });
       if (trouble && !(trouble.ticksToGo <= left)) Object.assign(trouble, { ticksToGo: left, tick, state });
     }
     front = next;
   }
   return null;
 
-  /** The copies one step on, with new ones if the buttons change; null if one of them is lost. */
+  /** The copies one step on, with new ones if the buttons change, and how far the last is behind; null if one is lost. */
   function mistakes(from, mask, change, main, left) {
     const copies = [];
-    if (change) {
+    if (change && from.from) {
       for (let by = margin; by > 0; by--) {
         const early = go(go(go(from.before, from.mask, HOLD - by), mask, by), mask, HOLD);
         if (!early) return null;
@@ -132,8 +139,10 @@ export function humanRun(engine, level, style = STYLES.confident, { route = [], 
       if (!moved) return null;
       copies.push(moved);
     }
-    const behind = (copy) => !copy.cleared && plan.ticksToGo(copy.state, copy.stop) > left + BEHIND;
-    return !main.cleared && copies.some(behind) ? null : distinct(copies);
+    if (main.cleared) return { copies, lag: 0 };
+    const kept = distinct(copies);
+    const lag = Math.max(0, ...kept.map((copy) => plan.ticksToGo(copy.state, copy.stop) - left));
+    return lag > BEHIND ? null : { copies: kept, lag };
   }
 }
 
@@ -217,9 +226,9 @@ function centred(engine, level, masks, margin) {
 
 /** The largest m such that every single button change may be off by up to m ticks. */
 export function tolerance(engine, level, masks, most = 10) {
-  const count = changes(masks).length;
+  const at = changes(masks);
   for (let m = 1; m <= most; m++) {
-    for (let i = 0; i < count; i++) {
+    for (let i = at[0] === 0 ? 1 : 0; i < at.length; i++) {
       if (!clearsShifted(engine, level, masks, m, i) || !clearsShifted(engine, level, masks, -m, i)) return m - 1;
     }
   }
@@ -275,7 +284,7 @@ export function playAttempts(engine, level, masks, { spreadTicks, attempts = 300
     let last = 0;
     let state = states[0];
     for (let i = 0; i <= at.length && status === STATUS.RUNNING; i++) {
-      const error = noise();
+      const error = at[i] === 0 ? 0 : noise(); // the clock starts with the first press
       const wanted = i < at.length ? states[at[i]] : null;
       const press = wanted && (masks[at[i]] & JUMP) !== 0 && !(mask & JUMP);
       const delay = i < at.length ? at[i] - (at[i - 1] ?? 0) : Infinity;
@@ -317,11 +326,11 @@ export function playAttempts(engine, level, masks, { spreadTicks, attempts = 300
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const { SHIPPED } = await import("../levels/shipped.mjs");
   const engine = await loadEngine();
-  for (const { name, bytes, opening } of SHIPPED.filter((l) => !process.argv[2] || l.name === process.argv[2])) {
+  for (const { name, level, opening } of SHIPPED.filter((l) => !process.argv[2] || l.name === process.argv[2])) {
     const masks = decodeInputs(opening);
-    const { ticks } = engine.replay(bytes, opening);
-    console.log(`${name}: opening ${ticks} ticks, any one change may be off by ${tolerance(engine, bytes, masks)}`);
-    for (const { tick, x, window } of windows(engine, bytes, masks)) {
+    const { ticks } = engine.replay(level, opening);
+    console.log(`${name}: opening ${ticks} ticks, any one change may be off by ${tolerance(engine, level, masks)}`);
+    for (const { tick, x, window } of windows(engine, level, masks)) {
       console.log(`  jump at tick ${tick}, column ${(x / 4096).toFixed(1)}: ${window} ticks wide`);
     }
   }
