@@ -27,7 +27,7 @@ export async function liveTests(suite, browser, url) {
   let third;
   let data;
 
-  await suite.step("live: a hub for this test, with the eight levels", async () => {
+  await suite.setup("live: a hub for this test, with the eight levels", async () => {
     const made = await makeTestHub();
     ({ hub, data } = made);
     [address] = made.addresses;
@@ -207,6 +207,7 @@ export async function liveTests(suite, browser, url) {
     const claim = () => page.evaluate((level) => JSON.parse(localStorage.getItem("run-it-back:claims"))[level], second.address);
     // The transaction leaves for the network; the page does not live to hear what became of it.
     let sent = 0;
+    const reloaded = page.waitForEvent("load", { timeout: 90_000 });
     await page.route(/soroban|ankr/, async (route) => {
       const { method } = JSON.parse(route.request().postData() ?? "{}");
       if (method === "sendTransaction") sent++;
@@ -218,7 +219,7 @@ export async function liveTests(suite, browser, url) {
       }
       await route.continue();
     });
-    await page.waitForFunction(() => window.runItBack === undefined, null, { timeout: 90_000, polling: 10 }).catch(() => {});
+    await reloaded;
     await page.waitForFunction((level) => JSON.parse(localStorage.getItem("run-it-back:claims"))[level].step === "done", second.address, { timeout: 90_000 });
     const { commitTx, revealTx, trouble } = await claim();
     assert.equal(trouble, undefined);

@@ -19,7 +19,10 @@ export class Suite {
     this.only = only;
   }
   async step(name, action) {
-    if (!name.includes(this.only)) return;
+    if (name.includes(this.only)) await this.setup(name, action);
+  }
+  /** A step that others build on: it always runs. */
+  async setup(name, action) {
     const started = performance.now();
     try {
       const note = await action();
