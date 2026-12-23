@@ -20,7 +20,11 @@ export async function liveTests(suite, browser, url) {
   const engine = await loadEngine();
   const { name, best: fast, bestTicks: ticks, confident, openingTicks } = SHIPPED[0];
   const lines = [];
-  const note = (text, hash) => lines.push(`- ${text}${hash ? `: [\`${hash}\`](${explorer.tx(hash)})` : ""}`);
+  /** A line for EVIDENCE-web.md. `hash` is a transaction; its fee is read from the network. */
+  const note = async (text, hash) => {
+    const fee = Number((await server.pollTransaction(hash, { attempts: 10 })).resultXdr.feeCharged) / Number(XLM);
+    lines.push(`- ${text} (${fee.toFixed(4)} XLM fee): [\`${hash}\`](${explorer.tx(hash)})`);
+  };
   let hub;
   let address;
   let second;
@@ -33,7 +37,7 @@ export async function liveTests(suite, browser, url) {
     [address] = made.addresses;
     [, second, third] = made.addresses.map((one) => ({ address: one }));
     lines.push(`Hub made for this test: [\`${hub.id}\`](${explorer.contract(hub.id)})`, "");
-    note(`"${name}" published by a script with a prize of 250 XLM`, made.publishTx);
+    await note(`"${name}" published by a script with a prize of 250 XLM`, made.publishTx);
   });
   if (!hub || !data) return;
 
@@ -102,8 +106,8 @@ export async function liveTests(suite, browser, url) {
     const record = await hub.view("record", { level: address });
     assert.equal(record.holder, player);
     assert.equal(record.ticks, ticks);
-    note("The page sealed a run (commit)", claim.commitTx);
-    note(`After the tab was closed and opened again, the page opened the run (reveal); the contract replayed ${ticks} ticks and moved the record`, claim.revealTx);
+    await note("The page sealed a run on a 28-day bounty with this commit", claim.commitTx);
+    await note(`After the tab was closed and opened again, the page opened the run (reveal); the contract replayed ${ticks} ticks and moved the record`, claim.revealTx);
 
     // The new record is the ghost now, and a slower run sees the gap.
     await page.waitForFunction((wanted) => window.runItBack.level.record.ticks === wanted, ticks);
@@ -158,7 +162,7 @@ export async function liveTests(suite, browser, url) {
     const tx = (await page.getAttribute("#publish-body .links a", "href")).split("/").at(-1);
     const info = await hub.view("level_info", { level: published });
     assert.equal(info.pot, BigInt(prize) * XLM);
-    note(`The page published a level drawn in its editor, with a prize of ${prize} XLM`, tx);
+    await note(`The page published a level drawn in its editor, with a prize of ${prize} XLM`, tx);
 
     await page.goto(share);
     await page.waitForFunction((wanted) => window.runItBack?.level?.address === wanted, published, { timeout: 40_000 });
@@ -179,7 +183,7 @@ export async function liveTests(suite, browser, url) {
     await shot(page, "48-paid-out-desktop");
     const paid = (await page.getAttribute("#result a", "href")).split("/").at(-1);
     assert.equal((await hub.view("level_info", { level: published })).settled, true);
-    note("After the deadline, the page's Pay out button returned the prize, because nobody had beaten it", paid);
+    await note("After the deadline, the page's Pay out button returned the prize, because nobody had beaten it", paid);
     await page.getByRole("button", { name: "Levels", exact: true }).click();
     await shot(page, "49-levels-live-desktop");
     await leave(page);
@@ -233,7 +237,7 @@ export async function liveTests(suite, browser, url) {
     // Nothing else was sent from this account: friendbot made it, then two transactions.
     const before = await server.getTransaction(commitTx);
     assert.equal(before.status, "SUCCESS");
-    note("A tab closed right after sending its reveal found it again on return", revealTx);
+    await note("A tab closed right after sending its reveal found it again on return", revealTx);
     await leave(page);
   });
 
@@ -256,6 +260,7 @@ export async function liveTests(suite, browser, url) {
     }
     const links = await Promise.all([page, twin].map((tab) => tab.getByRole("link", { name: "the replay" }).getAttribute("href")));
     assert.equal(links[0], links[1]);
+    await note("Two tabs claimed the same level at once: one sent this reveal, and both show it", links[0].split("/").at(-1));
     await leave(page);
     return `both show the record after ${Math.round((Date.now() - started) / 1000)} s, with one pair of transactions`;
   });
