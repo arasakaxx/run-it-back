@@ -3,10 +3,11 @@
 Written by `npm run test:web -- --live` on 2026-12-23, after every check passed. A test script pressed
 the keys, with runs that this repository has ready; the transactions were made and signed by the page.
 
-Hub made for this test: [`CCNMXFJGJMYVKUAGURPZVSK2G242TCR3Y6FPHWFFII45CNCWAHD6HHBV`](https://stellar.expert/explorer/testnet/contract/CCNMXFJGJMYVKUAGURPZVSK2G242TCR3Y6FPHWFFII45CNCWAHD6HHBV)
+Hub made for this test: [`CAV3JFADWOTCVAUMZGYE374LRLLGTXQQITBQLK4LEPVHBMM4LKTISRN4`](https://stellar.expert/explorer/testnet/contract/CAV3JFADWOTCVAUMZGYE374LRLLGTXQQITBQLK4LEPVHBMM4LKTISRN4)
 
-- "First Lantern" published by a script with a prize of 250 XLM: [`f910cb394c6b1930b225eebb8d8e9dc820b421d141f30ea2e74d9239da9f4a40`](https://stellar.expert/explorer/testnet/tx/f910cb394c6b1930b225eebb8d8e9dc820b421d141f30ea2e74d9239da9f4a40)
-- The page sealed a run (commit): [`0202dac5c726bd54e4c9de382fb0d821501c68538539ab232d840175d33ebc85`](https://stellar.expert/explorer/testnet/tx/0202dac5c726bd54e4c9de382fb0d821501c68538539ab232d840175d33ebc85)
-- After the tab was closed and opened again, the page opened the run (reveal); the contract replayed 515 ticks and moved the record: [`c809e406eec4df1ae9e4dacec42181eaebd998eca4837589ce10ee991df9ae45`](https://stellar.expert/explorer/testnet/tx/c809e406eec4df1ae9e4dacec42181eaebd998eca4837589ce10ee991df9ae45)
-- The page published a level drawn in its editor, with a prize of 30 XLM: [`de0a5d4b592a400928cd4f152eb5c4f0f8120854cf27514b494c7468f9d13658`](https://stellar.expert/explorer/testnet/tx/de0a5d4b592a400928cd4f152eb5c4f0f8120854cf27514b494c7468f9d13658)
-- After the deadline, the page's Pay out button returned the prize, because nobody had beaten it: [`cebe64a55a6df4db7d5df3e0e76412978e1e8a6f97d285e7f3ad5f28a5bb64b7`](https://stellar.expert/explorer/testnet/tx/cebe64a55a6df4db7d5df3e0e76412978e1e8a6f97d285e7f3ad5f28a5bb64b7)
+- "First Lantern" published by a script with a prize of 250 XLM: [`55341963b6a5ae23051da2753ac4ae09043d9c7403a53492f0294b7210218564`](https://stellar.expert/explorer/testnet/tx/55341963b6a5ae23051da2753ac4ae09043d9c7403a53492f0294b7210218564)
+- The page sealed a run (commit): [`1d47dcf0a1d222851fdbc3be5f1c28229e30ab395d6f8babb572a715fef31a25`](https://stellar.expert/explorer/testnet/tx/1d47dcf0a1d222851fdbc3be5f1c28229e30ab395d6f8babb572a715fef31a25)
+- After the tab was closed and opened again, the page opened the run (reveal); the contract replayed 515 ticks and moved the record: [`f142845355269cd2f5cf21e890c015942f5fdcbe52e136469aeb67cafe0f7003`](https://stellar.expert/explorer/testnet/tx/f142845355269cd2f5cf21e890c015942f5fdcbe52e136469aeb67cafe0f7003)
+- The page published a level drawn in its editor, with a prize of 30 XLM: [`c42bcf70f9793583c5e6f7183b47400bb0e01efe99bd9d7511f15ee89277d845`](https://stellar.expert/explorer/testnet/tx/c42bcf70f9793583c5e6f7183b47400bb0e01efe99bd9d7511f15ee89277d845)
+- After the deadline, the page's Pay out button returned the prize, because nobody had beaten it: [`21a9caab3368c2e09156f679210ec3be34fd190bd9af8bf9c21feac70d506238`](https://stellar.expert/explorer/testnet/tx/21a9caab3368c2e09156f679210ec3be34fd190bd9af8bf9c21feac70d506238)
+- A tab closed right after sending its reveal found it again on return: [`4d71569434231b2e878015b048144baa698100fc9292a1848a405a766e241bc7`](https://stellar.expert/explorer/testnet/tx/4d71569434231b2e878015b048144baa698100fc9292a1848a405a766e241bc7)
