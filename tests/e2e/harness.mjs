@@ -69,6 +69,7 @@ export async function drive(page, log) {
   await page.evaluate((masks) => {
     const keys = { 1: "ArrowLeft", 2: "ArrowRight", 4: "Space" };
     const { stage: s } = window.runItBack;
+    window.letGo?.(); // of any key that the run before this one still holds
     const press = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
     let held = 0;
     let at = 0;
@@ -84,11 +85,14 @@ export async function drive(page, log) {
       if (at > masks.length) s.beforeTick = null;
     };
     const watch = setInterval(() => {
-      if (s.phase !== "cleared" && s.phase !== "dead") return;
+      if (s.phase === "cleared" || s.phase === "dead") window.letGo();
+    }, 5);
+    window.letGo = () => {
       s.beforeTick = null;
       hold(0);
       clearInterval(watch);
-    }, 5);
+      window.letGo = null;
+    };
   }, decodeInputs(log));
 }
 

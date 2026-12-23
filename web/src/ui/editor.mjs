@@ -24,7 +24,7 @@ const TOOLS = [
   { id: "one-way", tile: TILE.ONE_WAY, label: "Plank", icon: picture((c) => drawPlank(c, 0, 5, true, true)) },
   { id: "spike", tile: TILE.SPIKE, label: "Spikes", icon: picture((c) => drawSpikes(c, 0, 0, false)) },
   { id: "spring", tile: TILE.SPRING, label: "Spring", icon: picture((c) => drawSpring(c, 0, 0, 0)) },
-  { id: "star", tile: TILE.STAR, label: "Firefly", icon: picture((c) => c.drawImage(FIREFLY, 3, 3)) },
+  { id: "star", tile: TILE.STAR, label: "Firefly", icon: picture((c) => { c.fillStyle = "#30446a"; c.fillRect(0, 0, 14, 14); c.drawImage(FIREFLY, 2, 2); }, 14, 14) },
   { id: "burr", label: "Burr", icon: picture((c) => c.drawImage(BURR[0], -2, -2)) },
   { id: "spawn", tile: TILE.SPAWN, label: "Start", icon: picture((c) => c.drawImage(BEAR.idle, 1, 1, 16, 16, 0, 0, 16, 16)) },
   { id: "goal", tile: TILE.GOAL, label: "Lantern", icon: picture((c) => drawLantern(c, 2, 5, 0, 0), 20, 22) },

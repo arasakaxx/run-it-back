@@ -216,10 +216,10 @@ body.busy .tools, body.busy .keys, body.busy .death, body.busy .intro, body.busy
   .hud .hud-time b { font-size: 24px; }
   .hud div { font-size: 14px; }
   #hud-name { font: 700 15px/1.2 system-ui, sans-serif; }
-  #hud-split { position: absolute; top: 56px; left: 0; right: 0; text-align: center; }
-  body.touch .tools { bottom: auto; top: 84px; }
-  body.touch .intro { top: 150px; }
-  .death { top: 144px; }
+  #hud-split { position: absolute; top: 64px; left: 0; right: 0; text-align: center; }
+  body.touch .tools { bottom: auto; top: 102px; }
+  body.touch .intro { top: 166px; }
+  .death { top: 162px; }
   .hud-right { white-space: nowrap; }
   #editor .view { min-height: 270px; }
   .panel { padding-inline: 16px; }

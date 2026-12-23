@@ -19,6 +19,7 @@ export class Renderer {
     this.context = canvas.getContext("2d", { alpha: false });
     this.camera = new Camera();
     this.scene = 0;
+    this.startFeet = 0;
     this.covered = { top: 72, bottom: 0 }; // CSS pixels of the canvas that lie under numbers and controls
     this.resize();
   }
@@ -48,11 +49,14 @@ export class Renderer {
     this.covered = { top, bottom };
     this.resize();
   }
-  /** The mountains stand on the level's ground when the whole height is in view. */
+  /**
+   * The mountains stand a little below the ground the bear starts on when the
+   * whole level is in view, and otherwise near the bottom of the screen.
+   */
   #paintBackdrop() {
     const high = (this.level?.height ?? 10) * TILE_PX;
     const { free } = this.screen;
-    const horizon = high <= free ? high - TILE_PX - within(0, high, free, LOW_SHARE) : free * 0.84;
+    const horizon = high <= free ? (this.startFeet + high - TILE_PX) / 2 - within(0, high, free, LOW_SHARE) : free * 0.84;
     this.backdrop = new Backdrop(Math.ceil(this.view.width), Math.ceil(this.view.height), Math.round(horizon), this.scene);
   }
 
@@ -60,6 +64,7 @@ export class Renderer {
   setLevel(level, scene = 0) {
     this.level = level;
     this.scene = scene;
+    this.startFeet = (Math.floor(level.tiles.indexOf(TILE.SPAWN) / level.width) + 1) * TILE_PX;
     this.ground = paintGround(level);
     this.#paintBackdrop();
     const placed = (code) => level.tiles.flatMap((tile, i) =>

@@ -137,6 +137,7 @@ export async function offlineTests(suite, browser, url) {
           await drive(page, log);
           const half = Math.round(ticks * 0.55);
           await page.waitForFunction((at) => window.runItBack.stage.ticks >= at, half, { timeout: 120_000 });
+          assert.deepEqual(await layoutFaults(page), [], SHIPPED[n].name);
           if (log === best) await shot(page, `3${n + 1}-level-${name}`);
           await page.waitForFunction(() => window.runItBack.stage.phase === "cleared", null, { timeout: 120_000 });
           assert.equal((await stage(page)).tick, ticks);
