@@ -1,6 +1,6 @@
 # Status
 
-Last updated 2026-12-23. "Verified" means the command was run and passed.
+Last updated 2026-12-24. "Verified" means the command was run and passed.
 
 | Part | State | Verified with |
 |---|---|---|
@@ -13,6 +13,8 @@ Last updated 2026-12-23. "Verified" means the command was run and passed.
 | Level and hub contracts | done | `cargo test -p run-it-back-hub`: 41 tests |
 | Upgrading a full hub, worst mix, on testnet | 30 levels in one transaction, 205.0M of 400M instructions | `node scripts/fill-hub.mjs` |
 | Upgrading a full hub, three mixes, test host | 199.4M at worst, inside every network limit | `cargo test -p run-it-back-hub --test gate_cost -- --nocapture` |
+| A late sequence number on an upload or a new hub is survived | done, with a server that turns transactions down | `npm test` |
+| The transactions linked in README.md are those in EVIDENCE.md | done | `npm test` |
 | Whole story on testnet, CAP-85 upgrade included | done, from a clean clone | `npm run demo` |
 | Every id and transaction in EVIDENCE.md, and the standing hub with its eight levels | done | `npm run verify` |
 | Wasm files match the source | on one machine (Apple silicon, macOS) | `scripts/build.sh --check` |

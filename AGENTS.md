@@ -24,7 +24,7 @@ contains no axios.
 | Command | Does | Takes |
 |---|---|---|
 | `npm test` | engine in Wasm, client, levels, second implementation, web logic | 15 to 45 s |
-| `npm run demo` | the whole story on testnet with new accounts, then a table of checks | 175 to 240 s on an idle machine (macOS arm64, and Debian 12 arm64 with Node 22.12 in Docker); up to 322 s measured on an overloaded one |
+| `npm run demo` | the whole story on testnet with new accounts, then a table of checks | 170 to 240 s on an idle machine (macOS arm64, and Debian 12 arm64 with Node 22.12 in Docker); up to 322 s measured on an overloaded one |
 | `npm run verify` | every id and transaction in EVIDENCE.md against the network, read-only | 3 to 15 s |
 | `npm run web` | serves the game locally | |
 | `npm run test:web` | the game in a real browser | see `web/STATUS.md` |
@@ -54,8 +54,10 @@ in `.secrets/`, which git ignores.
   (`node scripts/parity.mjs --write`) and `tests/spec-reference.mjs`.
 - Contract tests run the Wasm in `artifacts/`. After changing a contract, run
   `scripts/build.sh` first.
-- `levels/shipped.mjs`, `web/vendor/`, `web/data/`, `deployment.json` and the marked
-  sections of EVIDENCE.md and README.md are generated.
+- `levels/shipped.mjs`, `web/vendor/`, `web/data/`, `web/EVIDENCE-web.md`,
+  `deployment.json` and the marked sections of EVIDENCE.md and README.md are
+  generated. `npm run demo -- --save` also renews the link "one patch refused" in
+  README.md; `npm test` fails if a transaction there is not in EVIDENCE.md.
 - `client/hub.mjs` is copied into `web/vendor/`; run `npm run build:web` after
   changing it.
 
@@ -75,5 +77,5 @@ in `.secrets/`, which git ignores.
 | The hub cannot be upgraded | no function in `contracts/hub/src/lib.rs` calls `update_current_contract` |
 | Browser and contract run the same engine | `node scripts/parity.mjs`; `cargo test -p run-it-back-level` |
 | A second implementation from SPEC.md agrees | `npm test`, `tests/spec.test.mjs` |
-| Costs | `npm run demo` prints them; `cargo test -p run-it-back-hub --test gate_cost -- --nocapture` |
+| Costs | `npm run demo` prints them, `web/EVIDENCE-web.md` has the fees on 28-day bounties; `cargo test -p run-it-back-hub --test gate_cost -- --nocapture` |
 | Filling a hub has a price | `using_up_the_whole_hub_costs_its_full_pot_whatever_the_mix` |

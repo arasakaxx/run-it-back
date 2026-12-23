@@ -1,6 +1,20 @@
 # Changelog
 
-All on 2026-12-23. The contracts on testnet are from the version at the top.
+The contracts on testnet are from the third version; nothing in `contracts/`,
+`engine/` or `artifacts/` has changed since.
+
+## After a review, 2026-12-24
+
+- README: engine upgrades that cannot break a record come first; measured ranges of
+  fees; sources opened again and three sentences corrected; a source for bounties
+  that are paid today for tool-made speed.
+- Scripts resend an upload or a new hub that comes too late for its sequence number.
+- Page: an arrow for a newcomer who has run past the lantern; "Beat" instead of
+  "Best" on a phone; an accepted claim is shown as the record at once.
+- Tests: three more for claims that are picked up again; README's transactions are
+  compared with EVIDENCE.md; a browser test that fails no longer keeps the run open.
+
+Everything below is from 2026-12-23.
 
 ## Third version
 
