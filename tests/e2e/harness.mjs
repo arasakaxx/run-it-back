@@ -14,8 +14,12 @@ const NETWORK = /soroban|ankr|friendbot/;
 export class Suite {
   passed = 0;
   failures = [];
-  /** `only` is a part of the names of the steps to run; without it all of them do. */
-  constructor(only = "") {
+  /**
+   * `only` is a part of the names of the steps to run; without it all of them do.
+   * A step that fails leaves its pages open: they are closed before the next one.
+   */
+  constructor(browser, only = "") {
+    this.browser = browser;
     this.only = only;
   }
   async step(name, action) {
@@ -31,6 +35,7 @@ export class Suite {
     } catch (error) {
       this.failures.push(name);
       console.log(`FAIL  ${name}\n${error.stack}`);
+      await Promise.all(this.browser.contexts().map((context) => context.close()));
     }
   }
   finish() {

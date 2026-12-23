@@ -312,24 +312,27 @@ export async function offlineTests(suite, browser, url) {
     cpSync(fileURLToPath(new URL("../../web/", import.meta.url)), folder, {
       recursive: true, filter: (path) => !["screenshots", "clips", "tools"].includes(basename(path)),
     });
-    const site = await serve(0, folder);
-    const context = await browser.newContext(DESKTOP);
-    const page = await context.newPage();
-    const answers = [];
-    page.on("response", (response) => answers.push([response.status(), response.url()]));
-    await context.route(/^https:/, (route) => route.abort());
-    await page.goto(site.url);
-    await page.waitForFunction(() => window.runItBack?.stage.phase === "ready");
-    await drive(page, fast);
-    await page.waitForSelector("#result:not([hidden])", { timeout: 60_000 });
-    assert.match(await page.textContent("#result"), /Faster than the record/);
-    for (const [status, address] of answers) {
-      assert.ok(status === 200 && address.startsWith(site.url), `${status} ${address}`);
+    const copy = await serve(0, folder);
+    try {
+      const context = await browser.newContext(DESKTOP);
+      const page = await context.newPage();
+      const answers = [];
+      page.on("response", (response) => answers.push([response.status(), response.url()]));
+      await context.route(/^https:/, (route) => route.abort());
+      await page.goto(copy.url);
+      await page.waitForFunction(() => window.runItBack?.stage.phase === "ready");
+      await drive(page, fast);
+      await page.waitForSelector("#result:not([hidden])", { timeout: 60_000 });
+      assert.match(await page.textContent("#result"), /Faster than the record/);
+      for (const [status, address] of answers) {
+        assert.ok(status === 200 && address.startsWith(copy.url), `${status} ${address}`);
+      }
+      await context.close();
+      return `${answers.length} files, all from under ${new URL(copy.url).pathname}`;
+    } finally {
+      await copy.close(); // an open server would keep the whole run from ending
+      rmSync(folder, { recursive: true });
     }
-    await context.close();
-    await site.close();
-    rmSync(folder, { recursive: true });
-    return `${answers.length} files, all from under ${new URL(site.url).pathname}`;
   });
 
   await suite.step("a browser with no room left keeps everything while the tab is open, and says so", async () => {

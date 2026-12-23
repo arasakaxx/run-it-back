@@ -143,13 +143,19 @@ test("the server starts from a relative path, a link and a folder with Chinese c
   const folder = mkdtempSync(join(tmpdir(), "跑回去-"));
   const link = join(folder, "連結.mjs");
   symlinkSync(fileURLToPath(new URL("../web/tools/serve.mjs", import.meta.url)), link);
-  for (const path of ["web/tools/serve.mjs", "./web/tools/../tools/serve.mjs", link]) {
-    const server = spawn(process.execPath, [path, "0"], { cwd: fileURLToPath(new URL("../", import.meta.url)) });
-    const [line] = await once(server.stdout, "data", { signal: AbortSignal.timeout(10_000) });
-    server.kill();
-    assert.match(String(line), /^Run It Back is listening at http:/, path);
+  try {
+    for (const path of ["web/tools/serve.mjs", "./web/tools/../tools/serve.mjs", link]) {
+      const server = spawn(process.execPath, [path, "0"], { cwd: fileURLToPath(new URL("../", import.meta.url)) });
+      try {
+        const [line] = await once(server.stdout, "data", { signal: AbortSignal.timeout(10_000) });
+        assert.match(String(line), /^Run It Back is listening at http:/, path);
+      } finally {
+        server.kill();
+      }
+    }
+  } finally {
+    rmSync(folder, { recursive: true });
   }
-  rmSync(folder, { recursive: true });
 });
 
 // --- claims, against a stand-in for the hub --------------------------------

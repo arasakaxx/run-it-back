@@ -16,9 +16,9 @@ import { offlineTests } from "./offline.mjs";
 import { liveTests } from "./live.mjs";
 
 const at = process.argv.indexOf("--only");
-const suite = new Suite(at > 0 ? process.argv[at + 1] : "");
 const site = await serve();
 const browser = await launch();
+const suite = new Suite(browser, at > 0 ? process.argv[at + 1] : "");
 const only = process.argv.includes("--live-only");
 try {
   if (!only) {
