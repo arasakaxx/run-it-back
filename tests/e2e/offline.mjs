@@ -286,6 +286,7 @@ export async function offlineTests(suite, browser, url) {
       await shot(page, `10-draft-cleared-${size}`);
       assert.match(await page.textContent("#result"), /public, and the time to beat/);
       await page.locator("#result").getByRole("button", { name: "Publish…" }).click();
+      await page.waitForSelector("#publish[open] #prize"); // its code is loaded on demand
       await shot(page, `11-publish-${size}`);
       assert.match(await page.textContent("#publish-body"), /Your clear becomes public/);
       assert.deepEqual(await layoutFaults(page), []);
