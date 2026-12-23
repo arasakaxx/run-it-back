@@ -29,7 +29,7 @@ Four transactions that show the point:
 Needs Node 22.12 or later and a network connection. No keys, no wallet, no Rust.
 
 ```sh
-npm ci && npm run demo    # the whole story on testnet with new accounts: about three minutes
+npm ci && npm run demo    # the whole story on testnet with new accounts: three to five minutes
 npm run verify            # check every transaction and contract listed in EVIDENCE.md: 5 to 15 seconds
 ```
 
@@ -95,6 +95,14 @@ This does not solve all of the above. A replay shows that these buttons clear th
 level in this time. It does not show who or what pressed them, a creator can clear
 a level with tools here too, and it says nothing about other games.
 
+**What a bounty here buys.** The fastest verified sequence of buttons for a level,
+found by hand or with tools, as in a tool-assisted speedrun. This repository ships
+the search tools we used (`tools/`), and the best runs we found for the eight
+levels are in `levels/`, so anyone can take those records on testnet. A creator who
+wants a contest between hands cannot get one from a replay alone; that would need
+something outside the contract, such as trusted hardware or a referee, and we
+have not built it.
+
 ### Others who check games on-chain
 
 We are not the first to do it. [Orbit Merge](https://github.com/mumuAP/orbit-merge)
@@ -127,7 +135,7 @@ Measured on testnet; the transactions are in [EVIDENCE.md](EVIDENCE.md).
 ## Limits
 
 - Replay proves that a run is valid, not that a human played it. Tool-assisted
-  runs are allowed.
+  runs are allowed, and a pot goes to the fastest verified run however it was found.
 - The admin who proposes engines is trusted not to ship one that accepts fake
   runs. A timelock makes every proposal visible before it can be activated.
 - A hub has room for 30 open levels. A level needs a pot of at least 30 XLM so that

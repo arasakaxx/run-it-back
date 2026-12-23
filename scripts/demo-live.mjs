@@ -50,7 +50,7 @@ console.log("Run It Back on Stellar testnet: test money, scripted players, real 
 const people = await accounts(["admin", "creator", "ana", "ben", "cleo"]);
 const { admin, creator, ana, ben, cleo } = people;
 step("Five new accounts from friendbot, 10,000 test XLM each");
-for (const [name, { address }] of Object.entries(people)) line(`${name.padEnd(8)}${address}`);
+for (const [name, { address }] of Object.entries(people)) account(name, address);
 
 const [hubWasm, v1, v2, bad] = await Promise.all([
   upload("hub", admin.signer), upload("level_v1", creator.signer),
@@ -282,6 +282,10 @@ function line(text, url) {
 function note(text) {
   line(text);
   report.push(`- ${text}.`);
+}
+function account(name, address) {
+  line(`${name.padEnd(8)}${address}`);
+  report.push(`- ${name}: ${link(address, explorer.account(address))}`);
 }
 function contract(name, id) {
   line(`${name}: ${id}`);

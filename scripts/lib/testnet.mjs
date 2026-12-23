@@ -28,6 +28,7 @@ export const levelSpec = readSpec(readWasm("level_v1"));
 export const explorer = {
   tx: (id) => `https://stellar.expert/explorer/testnet/tx/${id}`,
   contract: (id) => `https://stellar.expert/explorer/testnet/contract/${id}`,
+  account: (id) => `https://stellar.expert/explorer/testnet/account/${id}`,
 };
 
 export const hubCaller = (id) =>

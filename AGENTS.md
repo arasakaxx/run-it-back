@@ -12,12 +12,19 @@ For people and coding agents. The README says what the project is.
 
 Pinned: soroban-sdk 30.0.0, @stellar/stellar-sdk 17.4.0, Protocol 30 on testnet.
 
+`npm ci` reports two high-severity advisories. Both are one advisory for axios
+(GHSA-6746-99mh-37fc), which @stellar/stellar-sdk 17.4.0 depends on; the fix npm
+offers is a downgrade of the SDK to 15.0.0, which we do not take. The scripts use
+axios only through the SDK, to talk to the Stellar testnet servers listed in
+`scripts/lib/network.mjs`. The bundle the web page loads (`web/vendor/stellar-sdk.mjs`)
+contains no axios.
+
 ## Commands
 
 | Command | Does | Takes |
 |---|---|---|
 | `npm test` | engine in Wasm, client, levels, second implementation, web logic | 15 to 45 s |
-| `npm run demo` | the whole story on testnet with new accounts, then a table of checks | 175 to 190 s; 322 s measured on an overloaded machine |
+| `npm run demo` | the whole story on testnet with new accounts, then a table of checks | 175 to 240 s on an idle machine (macOS arm64, and Debian 12 arm64 with Node 22.12 in Docker); up to 322 s measured on an overloaded one |
 | `npm run verify` | every id and transaction in EVIDENCE.md against the network, read-only | 3 to 15 s |
 | `npm run web` | serves the game locally | |
 | `npm run test:web` | the game in a real browser | see `web/STATUS.md` |
