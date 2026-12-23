@@ -74,7 +74,7 @@ if (!isMainThread) {
   const work = async () => {
     for (let source = queue.shift(); source; source = queue.shift()) {
       const { level, errors, warnings } = await new Promise((resolve, reject) => {
-        const worker = new Worker(new URL(import.meta.url), { workerData: { source, kept: remeasure && built.get(source.slug)?.runs } });
+        const worker = new Worker(new URL(import.meta.url), { workerData: { source, kept: remeasure ? built.get(source.slug)?.runs : undefined } });
         worker.once("message", resolve);
         worker.once("error", reject);
       });
