@@ -228,9 +228,9 @@ body.busy .tools, body.busy .keys, body.busy .death, body.busy .intro, body.busy
   .hud .hud-time b { font-size: 24px; }
   .hud b { font-size: 16px; }
   .hud div { font-size: 13px; gap: 3px; }
-  .intro { top: 96px; }
+  .intro { top: 98px; }
   .intro h1 { font-size: 32px; margin-bottom: 8px; }
-  .intro p { font-size: 15px; max-width: 26em; }
+  .intro p { font-size: 15px; max-width: 36em; }
   .death { top: 60px; }
   body.touch .keys { display: none; }
   body.touch .tools { bottom: auto; top: 50px; left: var(--edge); gap: 6px; }
