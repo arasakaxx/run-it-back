@@ -5,8 +5,8 @@ import { rpc } from "../vendor/stellar-sdk.mjs";
 /** Public, keyless and open to browsers from any site (checked 2026-12-23). */
 export const ENDPOINTS = Object.freeze([
   "https://soroban-testnet.stellar.org",
-  "https://rpc.ankr.com/stellar_testnet_soroban",
   "https://soroban-rpc.testnet.stellar.gateway.fm",
+  "https://rpc.ankr.com/stellar_testnet_soroban", // the slowest of the three
 ]);
 export const FRIENDBOT = "https://friendbot.stellar.org";
 const TIMEOUT_MS = 12_000;

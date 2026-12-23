@@ -272,15 +272,7 @@ class App {
     await chain.fund(creator.address);
     const args = { creator: creator.address, level: bytes, inputs: clear.inputs, pot, duration_ledgers: ledgers };
     say("The contract is replaying your clear and creating the level. About 5 seconds…");
-    let sent;
-    try {
-      sent = await chain.send("create_level", args, creator);
-    } catch (error) {
-      // Two levels published in the same moment get the same number; the second one has to ask again.
-      if (error.code !== undefined || !error.txHash) throw error;
-      say("Someone else published at the same moment. Trying once more…");
-      sent = await chain.send("create_level", args, creator);
-    }
+    const sent = await chain.send("create_level", args, creator);
     say("Published. Reading it back from the chain…");
     await this.world.refreshLevel(sent.value);
     this.sound.confirm();
@@ -406,7 +398,7 @@ class App {
   #clearView() {
     const heights = ["film", "pad"].map((id) => $(id).offsetHeight);
     const upright = innerHeight > innerWidth;
-    this.renderer.setCovered(this.film.open ? heights[0] + 16 : upright && heights[1] ? heights[1] + 24 : 0);
+    this.renderer.setCovered(this.film.open ? heights[0] + 16 : !heights[1] ? 0 : upright ? heights[1] + 24 : heights[1] / 2);
   }
 
   #wire() {
@@ -414,7 +406,11 @@ class App {
       element.addEventListener("click", () => this.openPanel(element.dataset.open));
     }
     for (const panel of document.querySelectorAll("dialog")) {
-      panel.addEventListener("close", () => this.#gate());
+      panel.addEventListener("close", () => {
+        this.#gate();
+        // Otherwise the focus goes back to the button in the bar, and Space would press it again.
+        if (!document.querySelector("dialog[open]")) $("game").focus();
+      });
       panel.addEventListener("click", (event) => {
         if (event.target === panel || event.target.matches("[data-close]")) panel.close();
       });

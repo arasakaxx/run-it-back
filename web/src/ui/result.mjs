@@ -59,7 +59,7 @@ export class ResultCard {
     } else {
       const words = gap === 0 ? "exactly the record. A tie stays with whoever claimed first." : `${seconds(gap)} s behind the record.`;
       lines.push(h("p", {}, holding && gap === 0 ? "That matches your own record." : ["A valid clear, ", words]));
-      if (holding) lines.push(h("p", { class: "small" }, "You hold this record."));
+      if (holding && gap > 0) lines.push(h("p", { class: "small" }, "You hold this record."));
       if (best && best.ticks < record.ticks && claimable) {
         lines.push(h("p", { class: "info" }, `Your best, ${seconds(best.ticks)} s, is faster than the record and not claimed yet.`));
         main = button("Claim my best run", () => this.claim(best), { class: "main" });
@@ -68,7 +68,7 @@ export class ResultCard {
     }
     const verdict = h("div", { "aria-live": "polite" });
     const check = button("Check my run on-chain", () => this.#check(check, verdict, run, level));
-    this.#show("result", title, timeBars(run.ticks, record.ticks, holding), lines, verdict, this.#actions(main, this.#again(), check, this.#payout(level, phase)));
+    this.#show("result", title, timeBars(run.ticks, record.ticks, holding ? "Your record" : "Record"), lines, verdict, this.#actions(main, this.#again(), check, this.#payout(level, phase)));
   }
 
   #whyNot(phase, { info, record }) {
@@ -142,7 +142,7 @@ export class ResultCard {
   #claimed(claim, level) {
     const phase = level && this.app.world.phaseOf(level);
     this.#show("claim", "The record is yours",
-      timeBars(claim.ticks, claim.previous),
+      timeBars(claim.ticks, claim.previous, "Old record"),
       h("p", { class: "good" }, `The contract replayed your ${count(claim.ticks)} ticks and got the same result as your browser: `, h("b", {}, `${seconds(claim.ticks)} s.`)),
       h("p", {}, `You now hold the record for ${claim.name}.`, level ? ` The ${xlm(level.info.pot)} XLM prize goes to whoever holds it on ${dateTime(phase.deadline)}, so someone can still beat you.` : ""),
       h("p", { class: "links" }, "See it on the public ledger: ",
@@ -165,10 +165,10 @@ export class ResultCard {
 
 
 /** Two bars: shorter is faster. */
-function timeBars(yours, record, own = false) {
+function timeBars(yours, record, label) {
   const longest = Math.max(yours, record);
-  const bar = (label, ticks, mark) => [
-    h("dt", {}, label), h("dd", {}, h("progress", { max: longest, value: ticks, class: mark, "aria-hidden": "true" })), h("dd", { class: "num" }, `${seconds(ticks)} s`),
+  const bar = (whose, ticks, mark) => [
+    h("dt", {}, whose), h("dd", {}, h("progress", { max: longest, value: ticks, class: mark, "aria-hidden": "true" })), h("dd", { class: "num" }, `${seconds(ticks)} s`),
   ];
-  return h("dl", { class: "bars" }, bar("You", yours, "you"), bar(own ? "Your record" : "Record", record, ""));
+  return h("dl", { class: "bars" }, bar("You", yours, "you"), bar(label, record, ""));
 }

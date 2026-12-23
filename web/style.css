@@ -107,7 +107,10 @@ kbd { font-size: 16px; background: var(--night); color: var(--paper); padding: 3
 }
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 .card h2 { margin-bottom: 14px; }
-.card .actions, .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.card .actions { margin-top: 4px; }
+.card .actions { position: sticky; bottom: -20px; background: var(--paper); padding: 12px 0 20px; margin-bottom: -20px; }
+#game:focus { outline: none; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .card p:last-child { margin-bottom: 0; }
 .bars { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; margin: 0 0 14px; }
 .bars dt { font-size: 15px; }
@@ -188,7 +191,7 @@ input[type="text"], input[type="number"], select, textarea {
 
 /* --- small screens ----------------------------------------------------------------- */
 .narrow-only { display: none; }
-body.touch .tools kbd { display: none; }
+body.touch .tools kbd, body.touch .card kbd { display: none; }
 body.touch .tools button { min-height: 44px; }
 body.touch .keys { bottom: 124px; }
 body.busy .tools, body.busy .keys, body.busy .death, body.busy .intro, body.busy .pad, body.watching .tools, body.watching .pad, body.watching .intro, body.watching .keys, body.watching .death { display: none; }
@@ -210,6 +213,8 @@ body.busy .tools, body.busy .keys, body.busy .death, body.busy .intro, body.busy
   body.touch .tools { bottom: auto; top: 84px; }
   body.touch .intro { top: 150px; }
   .death { top: 144px; }
+  .hud-right { white-space: nowrap; }
+  #editor .view { min-height: 270px; }
   .panel { padding-inline: 16px; }
   .card { top: auto; bottom: 12px; max-height: calc(100% - 84px); padding: 16px; }
   .level-list li { grid-template-columns: 1fr; }
@@ -226,7 +231,7 @@ body.busy .tools, body.busy .keys, body.busy .death, body.busy .intro, body.busy
   .intro h1 { font-size: 32px; margin-bottom: 8px; }
   .intro p { font-size: 15px; max-width: 26em; }
   .death { top: 60px; }
-  body.touch .keys { bottom: 12px; font-size: 15px; }
+  body.touch .keys { display: none; }
   body.touch .tools { bottom: auto; top: 50px; left: var(--edge); gap: 6px; }
   body.touch .tools button { padding-inline: 8px; }
   .card { top: 8px; bottom: auto; max-height: calc(100% - 16px); }

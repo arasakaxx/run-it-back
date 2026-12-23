@@ -41,7 +41,7 @@ export function timeLeft(date, now = Date.now()) {
 
 /** Every refusal of the hub, by its error code (see HUB_ERRORS in the client). */
 const REFUSALS = {
-  1: "The prize is too small. The smallest prize the contract accepts is 1 XLM.",
+  1: "The prize is too small. The contract asks for more the longer a level takes, because every open level has to be replayed when the engine changes.",
   2: "The contract accepts bounties from about 1 minute to 30 days long.",
   3: "Every open bounty slot is taken. Once a finished level is paid out, a slot becomes free.",
   4: "The contract could not replay this run on this level.",
@@ -60,6 +60,8 @@ const REFUSALS = {
   17: "The proposed engine is still in its waiting period.",
   18: "The proposed engine changes a level or a record, so the contract refuses it.",
   19: "The open levels together would take too long to replay in one engine upgrade. Publish a shorter clear, or wait until a finished level is paid out.",
+  20: "This level no longer runs the hub's engine, so the contract does not accept results from it.",
+  21: "The hub was set up with limits outside the allowed range.",
 };
 
 /** Any error from the chain code -> one or two plain sentences. */
