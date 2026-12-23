@@ -5,7 +5,7 @@ use common::*;
 use run_it_back_hub::{Error, LevelInfo, MAX_DURATION, MIN_DURATION, MIN_POT};
 use run_it_back_interface::LevelClient;
 use soroban_sdk::{
-    testutils::{Address as _, Events as _, MockAuth, MockAuthInvoke},
+    testutils::{Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke},
     Address, IntoVal,
 };
 

@@ -12,7 +12,7 @@ mod events;
 mod storage;
 
 pub use error::Error;
-pub use storage::{Config, EngineInfo, LevelInfo, PendingEngine, Record};
+pub use storage::{Config, LevelInfo, PendingEngine, Record};
 
 use run_it_back_interface::{LevelClient, Outcome};
 use soroban_sdk::{
@@ -348,13 +348,15 @@ impl Hub {
         Store::new(&env).config()
     }
 
-    /// The engine every level runs now, and the one waiting, if any.
-    pub fn engine(env: Env) -> EngineInfo {
-        EngineInfo {
-            pending: Store::new(&env).pending(),
-            // The constructor always sets the tag.
-            wasm_hash: env.executable_refs().get(&engine_tag(&env)).unwrap(),
-        }
+    /// Wasm hash of the engine every level runs right now.
+    pub fn engine(env: Env) -> BytesN<32> {
+        // The constructor always sets the tag.
+        env.executable_refs().get(&engine_tag(&env)).unwrap()
+    }
+
+    /// The proposed engine, if there is one.
+    pub fn pending_engine(env: Env) -> Option<PendingEngine> {
+        Store::new(&env).pending()
     }
 
     /// How many levels were ever created. Ids run from 0 to this minus 1.

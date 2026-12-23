@@ -29,8 +29,8 @@ fn a_good_engine_upgrades_every_level_at_once() {
     assert_eq!(w.hub.activate_engine(), 4);
 
     assert_eq!(versions(&w, &levels), [2; 4]);
-    let engine = w.hub.engine();
-    assert_eq!((engine.wasm_hash, engine.pending), (hash, None));
+    assert_eq!(w.hub.engine(), hash);
+    assert_eq!(w.hub.pending_engine(), None);
     for level in &levels {
         assert!(w.hub.verify_record(level));
     }
@@ -45,14 +45,14 @@ fn a_good_engine_upgrades_every_level_at_once() {
 fn an_engine_that_changes_the_physics_is_refused() {
     let w = World::new();
     let levels: Vec<Address> = (0..3).map(|i| w.publish(i)).collect();
-    let before = w.hub.engine().wasm_hash;
+    let before = w.hub.engine();
     w.propose(ENGINE_BAD);
     assert_eq!(
         w.hub.try_activate_engine(),
         Err(Ok(Error::EngineBreaksRecord))
     );
     // Nothing moved: same engine, same versions, every record still holds.
-    assert_eq!(w.hub.engine().wasm_hash, before);
+    assert_eq!(w.hub.engine(), before);
     assert_eq!(versions(&w, &levels), [1; 3]);
     for level in &levels {
         assert!(w.hub.verify_record(level));

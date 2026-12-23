@@ -31,13 +31,6 @@ pub struct PendingEngine {
 
 #[contracttype]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct EngineInfo {
-    pub pending: Option<PendingEngine>,
-    pub wasm_hash: BytesN<32>,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LevelInfo {
     pub address: Address,
     /// Last ledger in which a run can be committed.

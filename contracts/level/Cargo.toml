@@ -20,3 +20,6 @@ fixture-bad-physics = ["engine-v2", "run-it-back-engine/fixture-bad-physics"]
 soroban-sdk = { workspace = true }
 run-it-back-engine = { workspace = true }
 run-it-back-interface = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
