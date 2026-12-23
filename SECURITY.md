@@ -43,7 +43,7 @@ serves its data, and every standing record still holds on the engine in use.
 An upgrade has to fit in one transaction even when the hub is full. The hub caps
 the open levels at 30 and the sum of their opening times at 18,000 ticks, no hub
 can be created with more, and records only get shorter. The worst mix we know, 30
-of the most expensive levels with ten-second records, took FULLCPUM instructions on
+of the most expensive levels with ten-second records, took 205.0M instructions on
 testnet ([EVIDENCE.md](EVIDENCE.md), "Upgrading a full hub"), of the 400M the
 network allows. `contracts/hub/tests/gate_cost.rs` measures this and two other
 mixes in the test host against every network limit. This assumes an engine about
