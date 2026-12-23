@@ -4,6 +4,10 @@ Speedrun bounties for player-made platformer levels, on Stellar: a contract
 replays every run before it counts and pays the winner by itself. We think this
 is for level creators and communities who already post bounties by hand.
 
+![Level 1 cleared ahead of the pale ghost of the standing record, then the result card that offers to claim the record](web/media/play.gif)
+
+<sub>The real page, playing back a recorded run of level 1 (`node web/tools/capture.mjs media` makes this picture). The pale bear is the record held on chain.</sub>
+
 ## Play it
 
 **<https://arasakaxx.github.io/run-it-back/>**, or `npm ci && npm run web` to play it from this
