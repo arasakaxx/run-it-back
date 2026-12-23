@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { loadEngine } from "../engine-web/engine.mjs";
 import { heaviestCases } from "./lib/cases.mjs";
 import { guard } from "./lib/cli.mjs";
-import { link, saveEvidence } from "./lib/evidence.mjs";
+import { link, relink, saveEvidence } from "./lib/evidence.mjs";
 import {
   MAX_OPEN_LEVELS, XLM, accounts, balanceOf, createHub, explorer, hubCaller, levelCaller,
   metricsOf, untilLedger, upload,
@@ -84,4 +84,5 @@ const lines = [
 console.log(lines.join("\n"));
 if (process.argv.includes("--save")) {
   saveEvidence("full hub", "node scripts/fill-hub.mjs --save", lines);
+  relink("README.md", "thirty levels moved at once", explorer.tx(activated.txHash));
 }

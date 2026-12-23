@@ -2,7 +2,7 @@
 // The whole story on Stellar testnet, from nothing, in three to four minutes.
 //
 //   npm run demo                  needs Node and a network connection, no keys
-//   npm run demo -- --save        also update EVIDENCE.md
+//   npm run demo -- --save        also update EVIDENCE.md and the links in README.md
 //
 // Makes fresh accounts and a hub of its own, plays the story, then reads every
 // transaction and balance back from the network and prints a table of checks.
@@ -18,7 +18,7 @@ import { Address, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { HUB_ERRORS, commitmentFor, failureOf, newSalt } from "../client/hub.mjs";
 import { DEATHS, loadEngine } from "../engine-web/engine.mjs";
 import { Checks, guard } from "./lib/cli.mjs";
-import { link, replaceSection, saveEvidence } from "./lib/evidence.mjs";
+import { link, relink, replaceSection, saveEvidence } from "./lib/evidence.mjs";
 import { assertFollow, executablesOf } from "./lib/inspect.mjs";
 import { readWasm } from "./lib/paths.mjs";
 import { LEVELS } from "./lib/runs.mjs";
@@ -188,6 +188,7 @@ if (process.argv.includes("--save") && !process.exitCode) {
     show("A copy of somebody's run is refused", copyRefused),
     show("An engine that would change a standing record is refused", refused.txHash),
   ].join("\n"));
+  relink("README.md", "one patch refused", explorer.tx(refused.txHash));
 }
 
 // --- steps ---------------------------------------------------------------

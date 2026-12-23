@@ -12,6 +12,19 @@ export function replaceSection(file, section, body) {
   console.log(`updated ${file}: ${section}`);
 }
 
+/** Point the one link with this text in a Markdown file to another address. */
+export function relink(file, label, url) {
+  const path = pathOf(file);
+  const text = readFileSync(path, "utf8");
+  writeFileSync(path, relinked(text, label, url));
+  console.log(`updated ${file}: the link "${label}"`);
+}
+export function relinked(text, label, url) {
+  const [before, after, ...more] = text.split(`[${label}](`);
+  if (after === undefined || more.length) throw new Error(`there is not exactly one link "${label}"`);
+  return `${before}[${label}](${url}${after.slice(after.indexOf(")"))}`;
+}
+
 /** The text of one section of EVIDENCE.md. */
 export function readEvidence(section) {
   const text = readFileSync(pathOf("EVIDENCE.md"), "utf8");

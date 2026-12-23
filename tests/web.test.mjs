@@ -11,6 +11,7 @@ import { HUB_ERRORS } from "../client/hub.mjs";
 import { BUTTON, levelFromArt, loadEngine } from "../engine-web/engine.mjs";
 import { LEVELS } from "../levels/levels.mjs";
 import { SHIPPED } from "../levels/shipped.mjs";
+import { relinked } from "../scripts/lib/evidence.mjs";
 import { fullness, tieHint } from "../web/src/advice.mjs";
 import { Camera } from "../web/src/camera.mjs";
 import { Claims } from "../web/src/claims.mjs";
@@ -472,6 +473,23 @@ test("what the page says about past upgrades is what EVIDENCE.md records", () =>
   assert.equal(published.length, demo.levels, "levels published on the demo hub before the upgrade");
   assert.match(line(full.accepted), new RegExp(`all ${full.replayed} records replayed .* \\*\\*${(full.instructions / 1e6).toFixed(1)}M instructions\\*\\* of the ${full.limit / 1e6}M`));
   assert.equal(full.levels, full.replayed);
+});
+
+test("the transactions README.md links to are the ones in EVIDENCE.md", () => {
+  const readme = text("README.md");
+  const target = (label) => readme.split(`[${label}](https://stellar.expert/explorer/testnet/tx/`)[1]?.split(")")[0];
+  assert.equal(target("one patch refused"), history.demo.rejected);
+  assert.equal(target("thirty levels moved at once"), history.full.accepted);
+  assert.equal(history.full.levels, 30);
+  const evidence = text("EVIDENCE.md");
+  const linked = [...readme.matchAll(/testnet\/tx\/([0-9a-f]{64})/g)].map(([, hash]) => hash);
+  assert.equal(linked.length, 6);
+  for (const hash of linked) assert.ok(evidence.includes(hash), `${hash} is not in EVIDENCE.md`);
+
+  const url = "https://example.org/new";
+  assert.equal(relinked("a [one](https://old) b [two](x)", "one", url), `a [one](${url}) b [two](x)`);
+  assert.throws(() => relinked("[one](a) [one](b)", "one", url), /not exactly one/);
+  assert.throws(() => relinked("nothing", "one", url), /not exactly one/);
 });
 
 test("numbers written into the page's text match the engine and the contract", () => {

@@ -13,51 +13,56 @@ Written by `npm run demo -- --save` on 2026-12-23.
 
 ### Five new accounts from friendbot, 10,000 test XLM each
 
+- admin: [`GB6WYW65S7BLBNLMEE2HW47OOPPORWJ5LVYI7NBHQNM4Z6FLTPJ4H65V`](https://stellar.expert/explorer/testnet/account/GB6WYW65S7BLBNLMEE2HW47OOPPORWJ5LVYI7NBHQNM4Z6FLTPJ4H65V)
+- creator: [`GAM3SGNNUXVAT6B3LYTUVVZ3GYO4NSK4VX5G2JKGEPGYSZF5DMPM35WN`](https://stellar.expert/explorer/testnet/account/GAM3SGNNUXVAT6B3LYTUVVZ3GYO4NSK4VX5G2JKGEPGYSZF5DMPM35WN)
+- ana: [`GDXR5QAFME6WH7TG7BBYZOYXGH5TWPAGO26HRR52HPJNMPMU6QPDYXO5`](https://stellar.expert/explorer/testnet/account/GDXR5QAFME6WH7TG7BBYZOYXGH5TWPAGO26HRR52HPJNMPMU6QPDYXO5)
+- ben: [`GDJYFZLGYEH7LQRZGZ5J7C6AQWEK7NRAWIULPZTAHRVRSH5MYJ4GFO5F`](https://stellar.expert/explorer/testnet/account/GDJYFZLGYEH7LQRZGZ5J7C6AQWEK7NRAWIULPZTAHRVRSH5MYJ4GFO5F)
+- cleo: [`GDPZCIY5AI3NHRHRP4ADZMUMDIVLBQR7NR6UOZRD2HO7BP4FZOX6SGZQ`](https://stellar.expert/explorer/testnet/account/GDPZCIY5AI3NHRHRP4ADZMUMDIVLBQR7NR6UOZRD2HO7BP4FZOX6SGZQ)
 
 ### A new hub and engine, from the Wasm files in this repository
 
-- Hub: [`CCSZS7BEDEISF55MSUOU7FCZONKAIAAGOOUHFS2LNO22IXUSL7VUBHRF`](https://stellar.expert/explorer/testnet/contract/CCSZS7BEDEISF55MSUOU7FCZONKAIAAGOOUHFS2LNO22IXUSL7VUBHRF)
-- Hub created: [`5491efe22260372c46d15e6fa390f79b13243660a61fc7b717b4bb941ea16b79`](https://stellar.expert/explorer/testnet/tx/5491efe22260372c46d15e6fa390f79b13243660a61fc7b717b4bb941ea16b79)
+- Hub: [`CCUZ42UEOXWBR5OUOHF2Y6J522Z6DOG5NHDOLNJJV3RSBHIEIEEDKWKQ`](https://stellar.expert/explorer/testnet/contract/CCUZ42UEOXWBR5OUOHF2Y6J522Z6DOG5NHDOLNJJV3RSBHIEIEEDKWKQ)
+- Hub created: [`e76e0ee6949f8b9060ab51810b4019b109bcc0f612022513f2eae93c4f22bdfb`](https://stellar.expert/explorer/testnet/tx/e76e0ee6949f8b9060ab51810b4019b109bcc0f612022513f2eae93c4f22bdfb)
 
 ### The creator publishes two levels by clearing them, with 100 XLM on each
 
-- First Lantern: [`CAY22VUNTJAC7M77QGQSCD5CM4IRJASH7ILL4WOEENZOGEPLXZDH522C`](https://stellar.expert/explorer/testnet/contract/CAY22VUNTJAC7M77QGQSCD5CM4IRJASH7ILL4WOEENZOGEPLXZDH522C)
-- Published "First Lantern"; the contract replayed its creator's clear of 626 ticks (5.8M instructions, 0.2803 XLM fee): [`5744d1b629bc19a53875c36a0e0d8a28341a732f5315d16dc8690c054e9fe3c7`](https://stellar.expert/explorer/testnet/tx/5744d1b629bc19a53875c36a0e0d8a28341a732f5315d16dc8690c054e9fe3c7)
-- Thorns in the Tea Rows: [`CB4OD2OQHUE6BL7MIGJYED26GIHILBDZI4NIXUFOB4USWTTROAC7XCZ5`](https://stellar.expert/explorer/testnet/contract/CB4OD2OQHUE6BL7MIGJYED26GIHILBDZI4NIXUFOB4USWTTROAC7XCZ5)
-- Published "Thorns in the Tea Rows"; the contract replayed its creator's clear of 714 ticks (6.3M instructions, 0.2781 XLM fee): [`542451abb2028f9bad1c68460f75124894c1777af96fd8d6b9fc5e2baab5132b`](https://stellar.expert/explorer/testnet/tx/542451abb2028f9bad1c68460f75124894c1777af96fd8d6b9fc5e2baab5132b)
+- First Lantern: [`CAJSAPF7XMCB63OYMXS767NWOWG6U3LYQMEHIIDXHYJRAOZFAX34WRWN`](https://stellar.expert/explorer/testnet/contract/CAJSAPF7XMCB63OYMXS767NWOWG6U3LYQMEHIIDXHYJRAOZFAX34WRWN)
+- Published "First Lantern"; the contract replayed its creator's clear of 626 ticks (5.8M instructions, 0.4863 XLM fee): [`2b732cbc49c5b8a9bc949cd95d6e7d9f796817c5fdaa56e23a90ff4eddadf17d`](https://stellar.expert/explorer/testnet/tx/2b732cbc49c5b8a9bc949cd95d6e7d9f796817c5fdaa56e23a90ff4eddadf17d)
+- Thorns in the Tea Rows: [`CCFM4KAMUWDXTDJMIL7CKE3UGABPCZU2GNV4FQIZNA4IF7XLF2234723`](https://stellar.expert/explorer/testnet/contract/CCFM4KAMUWDXTDJMIL7CKE3UGABPCZU2GNV4FQIZNA4IF7XLF2234723)
+- Published "Thorns in the Tea Rows"; the contract replayed its creator's clear of 714 ticks (6.3M instructions, 0.4825 XLM fee): [`f56de100838ba89f0e667facc8bc6c732b45c5230d8a653b38d5c271ad6872e3`](https://stellar.expert/explorer/testnet/tx/f56de100838ba89f0e667facc8bc6c732b45c5230d8a653b38d5c271ad6872e3)
 - A level its creator has not cleared cannot be published: refused in simulation with NotCleared, nothing to send.
 
 ### Ben hands in a copy of the creator's run
 
-- Committed a hash of a run (0.8M instructions, 0.0006 XLM fee): [`65a94c2529f7d066d1b4c3ea66305b48b3fa8a23b57f3fe39e82387bc9878920`](https://stellar.expert/explorer/testnet/tx/65a94c2529f7d066d1b4c3ea66305b48b3fa8a23b57f3fe39e82387bc9878920)
-- REJECTED a copy, committed after the original: failed with NotFaster (#13): [`241904b0257d866da8fb67bfa2a6d3833c722081e8e6414b46f46ccf6f43d533`](https://stellar.expert/explorer/testnet/tx/241904b0257d866da8fb67bfa2a6d3833c722081e8e6414b46f46ccf6f43d533)
+- Committed a hash of a run (0.8M instructions, 0.0006 XLM fee): [`0e621955680bd115e8ea94a675979350d3e98685b69914b34f22477dab6c7a17`](https://stellar.expert/explorer/testnet/tx/0e621955680bd115e8ea94a675979350d3e98685b69914b34f22477dab6c7a17)
+- REJECTED a copy, committed after the original: failed with NotFaster (#13): [`2739adf17201ba548ab38c9ddf9f3ed624e8e4c2ee5279a985efb200fc2a5081`](https://stellar.expert/explorer/testnet/tx/2739adf17201ba548ab38c9ddf9f3ed624e8e4c2ee5279a985efb200fc2a5081)
 
 ### Cleo hands in a run that stops one input short of the goal
 
-- Committed a hash of a run (0.8M instructions, 0.0006 XLM fee): [`b4eca2275effedd0421f931913846ad20b8ddb238a303e5e33669ba4241e833a`](https://stellar.expert/explorer/testnet/tx/b4eca2275effedd0421f931913846ad20b8ddb238a303e5e33669ba4241e833a)
-- REJECTED a run that does not clear: failed with NotCleared (#5): [`b54d582d5dcedcbe6713785d1f8526c15f7efae8e94615b56aefc5064f3f22c6`](https://stellar.expert/explorer/testnet/tx/b54d582d5dcedcbe6713785d1f8526c15f7efae8e94615b56aefc5064f3f22c6)
+- Committed a hash of a run (0.8M instructions, 0.0006 XLM fee): [`ac66b780efea1ad88bb50eb5e2b886a954ea4f21df18311c56ac9f35fcd0101e`](https://stellar.expert/explorer/testnet/tx/ac66b780efea1ad88bb50eb5e2b886a954ea4f21df18311c56ac9f35fcd0101e)
+- REJECTED a run that does not clear: failed with NotCleared (#5): [`57f311831f2c5c37b28094264ad1cd715ba70b3c7a1c098758a0a00b5a8886df`](https://stellar.expert/explorer/testnet/tx/57f311831f2c5c37b28094264ad1cd715ba70b3c7a1c098758a0a00b5a8886df)
 
 ### Ana really is faster: she commits, then reveals
 
-- Committed a hash of a run (0.8M instructions, 0.0006 XLM fee): [`3e2844d30913f41d96fc382777fc2b081bd7a92358e28a27ac4e85e21df32bdf`](https://stellar.expert/explorer/testnet/tx/3e2844d30913f41d96fc382777fc2b081bd7a92358e28a27ac4e85e21df32bdf)
-- Revealed; the contract replayed the run and moved the record (4.1M instructions, 0.0010 XLM fee): [`bd43f3e58e0085c65bfef66bfac91792813c3f3ba92a7e99e9bb61e8f5762264`](https://stellar.expert/explorer/testnet/tx/bd43f3e58e0085c65bfef66bfac91792813c3f3ba92a7e99e9bb61e8f5762264)
+- Committed a hash of a run (0.8M instructions, 0.0006 XLM fee): [`1428627667bcebf1dfa6f72cf89a99fff1495c3a3932211fcead521c886ee0c0`](https://stellar.expert/explorer/testnet/tx/1428627667bcebf1dfa6f72cf89a99fff1495c3a3932211fcead521c886ee0c0)
+- Revealed; the contract replayed the run and moved the record (4.1M instructions, 0.0010 XLM fee): [`ce80f0ee95cdee09b0c17c3e7fd44483bef55f40260a5e941d78ff58ab7426ae`](https://stellar.expert/explorer/testnet/tx/ce80f0ee95cdee09b0c17c3e7fd44483bef55f40260a5e941d78ff58ab7426ae)
 - The record went from 626 to 515 ticks (60 per second).
 
 ### Somebody proposes an engine with different gravity, and the gate refuses it
 
-- Proposed the bad engine: [`0401f5c3ab1a426b78be9dd8833413c40f367072577591b3a7c0a51071ca97c7`](https://stellar.expert/explorer/testnet/tx/0401f5c3ab1a426b78be9dd8833413c40f367072577591b3a7c0a51071ca97c7)
-- REJECTED activation of the bad engine: failed with EngineBreaksRecord (#18): [`c1026c281a75bdb03f562dbf245a5c1318fbd16e48c99ee6bbebe00b9ed06acd`](https://stellar.expert/explorer/testnet/tx/c1026c281a75bdb03f562dbf245a5c1318fbd16e48c99ee6bbebe00b9ed06acd)
+- Proposed the bad engine: [`c715c07c5558efefe456cfddce9f2d1acf48aa47f917a2864256d17fae94e9e0`](https://stellar.expert/explorer/testnet/tx/c715c07c5558efefe456cfddce9f2d1acf48aa47f917a2864256d17fae94e9e0)
+- REJECTED activation of the bad engine: failed with EngineBreaksRecord (#18): [`31bec71ebbec67fab23ed2302bb6645613f6912021e76ba67874ba9f8ec9b880`](https://stellar.expert/explorer/testnet/tx/31bec71ebbec67fab23ed2302bb6645613f6912021e76ba67874ba9f8ec9b880)
 - The gate replayed Ana's 515-tick record on it: the same buttons now give a run that has not reached the goal when they run out.
 
 ### An engine with the same behaviour is accepted, and every level moves in one transaction
 
-- Proposed engine version 2: [`859a6964d7d8bdaa31f788fc6be62b1d5a8adfc26924ca88e66384008b3cc48a`](https://stellar.expert/explorer/testnet/tx/859a6964d7d8bdaa31f788fc6be62b1d5a8adfc26924ca88e66384008b3cc48a)
-- ACCEPTED activation: 2 records replayed on the new engine, then all levels switched (8.7M instructions, 0.0009 XLM fee): [`b9ad72fa0484bd944f9271574176c0caa0519a80eed2fe7e3d9e0ae4163c4727`](https://stellar.expert/explorer/testnet/tx/b9ad72fa0484bd944f9271574176c0caa0519a80eed2fe7e3d9e0ae4163c4727)
+- Proposed engine version 2: [`64917484a2a4c5aff5744d7d959254aa5ac5ae708a4ec3e6c4ea269c5e55d80a`](https://stellar.expert/explorer/testnet/tx/64917484a2a4c5aff5744d7d959254aa5ac5ae708a4ec3e6c4ea269c5e55d80a)
+- ACCEPTED activation: 2 records replayed on the new engine, then all levels switched (8.7M instructions, 0.0009 XLM fee): [`1cc846f900b90a7f84dcb357b4e17e8b4fd6e81f1fe5e5f86a83b95e8aadb36f`](https://stellar.expert/explorer/testnet/tx/1cc846f900b90a7f84dcb357b4e17e8b4fd6e81f1fe5e5f86a83b95e8aadb36f)
 
 ### The deadlines have passed, and anyone can have the pots paid out
 
-- Settled "First Lantern": 100 XLM paid to Ana, the record holder (1.2M instructions, 0.0011 XLM fee): [`07526ec856629b66d34b93cf0c9bd1dbfb5d0eecdfc2ae4023079d30cb488033`](https://stellar.expert/explorer/testnet/tx/07526ec856629b66d34b93cf0c9bd1dbfb5d0eecdfc2ae4023079d30cb488033)
-- Settled "Thorns in the Tea Rows": 100 XLM paid back to the creator, whom nobody beat (1.2M instructions, 0.0011 XLM fee): [`7a5f220b38d7423169d5ca80f954cc4f61e520205c1b0bd448e6d9f2d20439bb`](https://stellar.expert/explorer/testnet/tx/7a5f220b38d7423169d5ca80f954cc4f61e520205c1b0bd448e6d9f2d20439bb)
+- Settled "First Lantern": 100 XLM paid to Ana, the record holder (1.2M instructions, 0.0011 XLM fee): [`45a244d0551c2564147380c90d3687dc6c2b373e70a90cfb6dc44d879dd924aa`](https://stellar.expert/explorer/testnet/tx/45a244d0551c2564147380c90d3687dc6c2b373e70a90cfb6dc44d879dd924aa)
+- Settled "Thorns in the Tea Rows": 100 XLM paid back to the creator, whom nobody beat (1.2M instructions, 0.0011 XLM fee): [`c736674b33c711dd594f1e64b836a3ee456d66a6c6e02fcb714b030d39348086`](https://stellar.expert/explorer/testnet/tx/c736674b33c711dd594f1e64b836a3ee456d66a6c6e02fcb714b030d39348086)
 - A pot cannot be paid twice: refused in simulation with AlreadySettled, nothing to send.
 <!-- end demo -->
 
