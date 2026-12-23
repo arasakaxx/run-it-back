@@ -1,0 +1,12 @@
+[package]
+name = "run-it-back-engine"
+description = "Deterministic, integer-only platformer simulation shared by the browser and the chain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# TEST FIXTURE ONLY. Builds an engine with one changed physics constant, used to
+# prove that the hub refuses an upgrade that would alter standing records.
+fixture-bad-physics = []
