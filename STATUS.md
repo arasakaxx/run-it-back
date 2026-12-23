@@ -1,12 +1,13 @@
 # Status of the browser game
 
-Last updated 2026-12-23. "Verified" means the command was run and passed on this machine (MacBook M1, macOS).
+Last updated 2026-12-24. "Verified" means the command was run and passed on this machine (MacBook M1, macOS).
 
 | Part | State | Verified with |
 |---|---|---|
 | Playable before any network answer; dying, restarting, ghost | done | `npm run test:web` |
 | All eight levels playable and led through in order without the chain, progress kept in the browser | done | `npm run test:web` |
 | The bear stays in the clear part of the picture through every level's opening and best run, on a desktop, a phone upright and a phone sideways, and a landing is in view before the bear gets there | done | `npm run test:web` (every drawn frame), `npm test` (camera alone) |
+| An arrow back to the lantern for a newcomer who only holds right: never over the bear or the numbers, never during a recorded run of any level, gone for good after a clear, still if less motion is asked for | done, with a scripted newcomer | `npm run test:web`, `npm test` |
 | A clear typed with real key events equals the engine's own replay | done | `npm run test:web` |
 | Every answer, claim step, refusal and button can be seen in windows of 1366x625, 1280x680, 1440x720, 1536x730 and 1920x1080, and on an upright phone | done | `npm run test:web` |
 | Free on-chain check, claim; the tab closed between the two transactions, and right after the second one; two tabs at once | done, on testnet | `npm run test:web -- --live`, links in [EVIDENCE-web.md](EVIDENCE-web.md) |
@@ -38,7 +39,8 @@ Last updated 2026-12-23. "Verified" means the command was run and passed on this
 After a new deployment, or a change to `client/hub.mjs`, `artifacts/` or EVIDENCE.md:
 `npm run snapshot:web && npm run build:web`. The check fails until that is done.
 
-A test run changes no file. `--shots` writes `web/screenshots/`, and `--live --save` writes `web/EVIDENCE-web.md`.
+`npm run test:web` takes about 13 minutes and `--live-only` about 6. It exits with 0 only if every step passed; a
+step that fails is reported and the others still run. A test run changes no file. `--shots` writes `web/screenshots/`, and `--live --save` writes `web/EVIDENCE-web.md`.
 
 ## Clips for a video
 
@@ -49,7 +51,8 @@ pictures in `web/media/`. The play in all of them is recorded runs pressed as ke
 ## Not verified, not done
 
 - Nobody has listened to the sounds. They were written as low, soft tones and only measured.
-- Nobody has played it by hand yet. The feel was built by rule and looked at in pictures.
+- Nobody has played it by hand yet. The feel was built by rule and looked at in pictures. Whether a person sees the
+  turn at the end of the first level, with the arrow or without it, is not known.
 - No real phone, no Firefox. WebKit was tried by hand, not by these tests.
 - No wallet connection: the page uses a throwaway testnet account whose key is in localStorage.
 - English only.
