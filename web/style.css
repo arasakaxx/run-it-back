@@ -158,9 +158,9 @@ kbd { font-size: 16px; background: var(--night); color: var(--paper); padding: 3
 .steps li { margin-bottom: 10px; }
 .level-list { list-style: none; padding: 0; margin: 0; }
 .level-list li {
-  display: grid; grid-template-columns: 176px 1fr auto; gap: 4px 18px; align-items: center; padding: 14px 0; border-top: 2px solid var(--paper-dark);
+  display: grid; grid-template-columns: 196px 1fr auto; gap: 4px 18px; align-items: center; padding: 14px 0; border-top: 2px solid var(--paper-dark);
 }
-.level-list canvas { width: 176px; height: 76px; image-rendering: pixelated; background: #8aa4b8; border: 2px solid var(--ink); }
+.level-list canvas { width: 196px; height: 80px; box-sizing: border-box; image-rendering: pixelated; background: #8aa4b8; border: 2px solid var(--ink); }
 .level-list h3 { margin: 0 0 4px; font-size: 16px; overflow-wrap: anywhere; }
 .level-list p { margin: 0; font-size: 15px; }
 .level-list .actions { margin: 0; flex-direction: column; }
@@ -216,6 +216,7 @@ body.busy .tools, body.busy .keys, body.busy .death, body.busy .intro, body.busy
   .hud-right { white-space: nowrap; }
   #editor .view { min-height: 270px; }
   .panel { padding-inline: 16px; }
+  .card .actions { bottom: -16px; padding-bottom: 16px; margin-bottom: -16px; }
   .card { top: auto; bottom: 12px; max-height: calc(100% - 84px); padding: 16px; }
   .level-list li { grid-template-columns: 1fr; }
   .level-list .actions { flex-direction: row; }
@@ -234,7 +235,9 @@ body.busy .tools, body.busy .keys, body.busy .death, body.busy .intro, body.busy
   body.touch .keys { display: none; }
   body.touch .tools { bottom: auto; top: 50px; left: var(--edge); gap: 6px; }
   body.touch .tools button { padding-inline: 8px; }
-  .card { top: 8px; bottom: auto; max-height: calc(100% - 16px); }
+  .card { top: 6px; bottom: auto; width: min(700px, calc(100% - 2 * var(--edge))); max-height: calc(100% - 14px); padding: 12px 16px; }
+  .card h2 { margin-bottom: 8px; font-size: 16px; }
+  .card .actions { bottom: -12px; padding: 8px 0 12px; margin-bottom: -12px; }
   .film { padding: 8px 12px; bottom: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

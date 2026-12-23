@@ -139,7 +139,9 @@ export async function liveTests(suite, browser, url) {
     await page.locator("#editor input[type=text]").press("Enter");
     const mine = Uint8Array.from(Buffer.from(await page.evaluate(() => JSON.parse(localStorage.getItem("run-it-back:drafts"))[0].level), "hex"));
     await page.getByRole("button", { name: "Try it" }).click();
-    await drive(page, solve(engine, mine));
+    const quick = solve(engine, mine);
+    // Half a second against the wall first, so that the creator can be faster later.
+    await drive(page, Uint8Array.from([1 | (29 << 3), ...quick]));
     await page.waitForSelector("#result:not([hidden])", { timeout: 30_000 });
     await page.locator("#result").getByRole("button", { name: "Publish…" }).click();
     await page.waitForSelector("#duration");
@@ -165,8 +167,12 @@ export async function liveTests(suite, browser, url) {
 
     await page.goto(share);
     await page.waitForFunction((wanted) => window.runItBack?.level?.address === wanted, published, { timeout: 40_000 });
-    await drive(page, solve(engine, mine));
+    await drive(page, quick);
     await page.waitForSelector("#result:not([hidden])", { timeout: 30_000 });
+    assert.match(await page.textContent("#result"), /A creator cannot win their own prize/);
+    assert.equal(await page.getByRole("button", { name: "Claim the record" }).count(), 0);
+    await page.waitForTimeout(400);
+    await shot(page, "25-own-level-desktop");
 
     await untilLedger(info.deadline + 1);
     await page.getByRole("button", { name: "Levels", exact: true }).click();
