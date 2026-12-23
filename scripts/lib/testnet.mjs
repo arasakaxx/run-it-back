@@ -1,8 +1,8 @@
 // Testnet plumbing for the scripts: keys, uploads and contract creation.
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import {
-  Address, Asset, BASE_FEE, Keypair, Networks, Operation, TransactionBuilder, contract, hash, rpc,
-  scValToNative,
+  Address, Asset, BASE_FEE, Keypair, Networks, Operation, SorobanDataBuilder, TransactionBuilder, contract,
+  hash, rpc, scValToNative, xdr,
 } from "@stellar/stellar-sdk";
 import { ContractCaller, TESTNET, readSpec, submit } from "../../client/hub.mjs";
 import { pathOf, readWasm } from "./paths.mjs";
@@ -127,3 +127,89 @@ export function metricsOf(response) {
   }
   return metrics;
 }
+
+/** A contract's balance of the native asset, in stroops. */
+export async function balanceOf(contractId) {
+  const { balanceEntry } = await server.getSACBalance(contractId, Asset.native(), network.passphrase);
+  return BigInt(balanceEntry?.amount ?? 0);
+}
+
+/**
+ * Send a hub call that is known to fail, so that the refusal is on record.
+ *
+ * Normally a refused call never leaves the client: the simulation fails and
+ * there is nothing to send. The simulation is also what lists the ledger
+ * entries a transaction touches, so here they are put together by hand:
+ * everything `verify_record` reads for the given levels, plus `reads` and
+ * `writes`. Resolves with the transaction and the hub's own error code.
+ */
+export async function sendRefused(hub, method, args, signer, { levels, reads = [], writes = [] }) {
+  const written = new Set(writes.map((key) => key.toXdr("hex")));
+  const footprint = new Map(reads.map((key) => [key.toXdr("hex"), key]));
+  for (const level of levels) {
+    const { transactionData } = await hub.simulate("verify_record", { level });
+    for (const key of transactionData.getReadOnly()) footprint.set(key.toXdr("hex"), key);
+  }
+  const readOnly = [...footprint].filter(([hex]) => !written.has(hex)).map(([, key]) => key);
+
+  const call = hub.operation(method, args).body.invokeHostFunctionOp.hostFunction;
+  const auth = new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+    rootInvocation: new xdr.SorobanAuthorizedInvocation({
+      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(call.value),
+      subInvocations: [],
+    }),
+  });
+  const account = await server.getAccount(signer.source);
+  const transaction = new TransactionBuilder(account, {
+    fee: String(XLM), // covers the resource fee below; the unused part is not charged
+    networkPassphrase: network.passphrase,
+  })
+    .addOperation(Operation.invokeHostFunction({ func: call, auth: [auth] }))
+    .setTimeout(60)
+    .setSorobanData(
+      new SorobanDataBuilder()
+        .setFootprint(readOnly, writes)
+        .setResources(200_000_000, 10_000, 10_000)
+        .setResourceFee(String(XLM / 2n))
+        .build(),
+    )
+    .build();
+
+  try {
+    await submit(server, network, transaction, signer.signTransaction);
+  } catch (error) {
+    if (!error.response) throw error;
+    return { txHash: error.txHash, code: contractErrorIn(error.response) };
+  }
+  throw new Error(`${method} was expected to fail but succeeded`);
+}
+
+/** The outermost contract error among a failed transaction's diagnostic events. */
+function contractErrorIn(response) {
+  let code;
+  for (const { event } of response.diagnosticEventsXdr ?? []) {
+    for (const topic of event.body.v0.topics) {
+      if (topic.type === "scvError" && topic.error.type === "sceContract") {
+        code = topic.error.contractCode;
+      }
+    }
+  }
+  return code;
+}
+
+/** Ledger keys for `sendRefused`. */
+export const ledgerKey = {
+  code: (wasmHash) =>
+    xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: wasmHash })),
+  instance: (contractId) =>
+    ledgerKey.data(contractId, xdr.ScVal.scvLedgerKeyContractInstance(), "persistent"),
+  data: (contractId, key, durability) =>
+    xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({
+        contract: new Address(contractId).toScAddress(),
+        key,
+        durability: xdr.ContractDataDurability[durability],
+      }),
+    ),
+};

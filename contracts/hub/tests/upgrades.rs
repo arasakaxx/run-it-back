@@ -205,6 +205,11 @@ fn everything_an_open_level_needs_outlives_it_by_a_month() {
         let tag = soroban_sdk::String::from_str(&w.env, "engine");
         assert!(w.env.executable_refs().get_ttl(&tag) >= 2 * month);
     });
+
+    // A new engine's code was uploaded separately and has to be kept too.
+    w.propose(ENGINE_V2);
+    w.hub.activate_engine();
+    assert!(deployer.get_contract_code_ttl(&level) >= 2 * month);
 }
 
 #[test]

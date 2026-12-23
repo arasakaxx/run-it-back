@@ -71,8 +71,13 @@ export class ContractCaller {
 
   /** Run a call without sending it. Costs nothing and needs no account. */
   async view(method, args = {}) {
-    const { simulation } = await this.#simulate(method, args, NOBODY, "0");
+    const simulation = await this.simulate(method, args);
     return this.#decode(method, simulation.result.retval);
+  }
+
+  /** Like `view`, but returns the RPC server's whole answer, resources included. */
+  async simulate(method, args = {}) {
+    return (await this.#simulate(method, args, NOBODY, "0")).simulation;
   }
 
   /**

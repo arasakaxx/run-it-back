@@ -342,6 +342,7 @@ impl Hub {
 
         store.remove_pending();
         store.extend_hub();
+        store.extend_engine(&open);
         events::EngineActivated {
             wasm_hash: pending.wasm_hash,
             levels_checked: open.len(),
@@ -463,4 +464,28 @@ fn commitment_hash(
     message.append(salt.as_ref());
     message.append(inputs);
     env.crypto().sha256(&message).to_bytes()
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    /// The same value is asserted for the client in tests/client.test.mjs.
+    #[test]
+    fn the_commitment_layout_is_fixed() {
+        let env = Env::default();
+        let address = |text: &str| Address::from_str(&env, text);
+        let commitment = commitment_hash(
+            &env,
+            &address("GCSJL3V3RPIZDCTSK5SYAEHT7MBDZQ4HZV2NPFS4SIDFJMBEMGPPT6OU"),
+            &address("CCTE5AEAX4COPR7XY3G47AYQTIPUWX5WJKPTDHZJJUMV5VILAD3GSKK7"),
+            &BytesN::from_array(&env, &core::array::from_fn(|i| i as u8)),
+            &Bytes::from_array(&env, &[2, 6, 250]),
+        );
+        let expected = soroban_sdk::bytesn!(
+            &env,
+            0xe17ecac16dfabf60e42096fb52ba2d6e3f5c6ab63d925ed11055b848c523a965
+        );
+        assert_eq!(commitment, expected);
+    }
 }

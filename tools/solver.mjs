@@ -24,25 +24,32 @@ const MOVES = [RIGHT, RIGHT | JUMP, LEFT, LEFT | JUMP, 0, JUMP];
 const TILE_PX = 16;
 const PER_TILE = 12;
 
-/** Returns an input log that clears the level, or null. */
-export function solve(engine, level, { beam = 1500, hold = 4, shave = true } = {}) {
-  const found = search(engine, level, beam, hold);
+/**
+ * Returns an input log that clears the level, or null. `wait` makes the player
+ * stand still for that many ticks first, for a run that is easy to beat; use it
+ * without shaving.
+ */
+export function solve(engine, level, { beam = 1500, hold = 4, shave = true, wait = 0 } = {}) {
+  const found = search(engine, level, beam, hold, wait);
   if (!found) return null;
   return encodeInputs(shave ? shaveRun(engine, level, found) : found);
 }
 
-function search(engine, level, beam, hold) {
+function search(engine, level, beam, hold, wait) {
   const sim = engine.play(level);
+  sim.step(0, wait);
   const score = scorer(engine, level);
   let front = [{ snapshot: sim.save(), move: 0, from: null }];
-  for (let tick = 0; tick < engine.constants.MAX_TICKS && front.length; tick += hold) {
+  for (let tick = wait; tick < engine.constants.MAX_TICKS && front.length; tick += hold) {
     const seen = new Set();
     const next = [];
     for (const from of front) {
       for (const move of MOVES) {
         sim.load(from.snapshot);
         const status = sim.step(move, hold);
-        if (status === STATUS.CLEARED) return trace({ move, from }, hold);
+        if (status === STATUS.CLEARED) {
+          return [...Array(wait).fill(0), ...trace({ move, from }, hold)];
+        }
         if (status !== STATUS.RUNNING) continue;
         const { state } = sim;
         const key = [state.x >> 9, state.y >> 9, state.vx >> 6, state.vy >> 7,

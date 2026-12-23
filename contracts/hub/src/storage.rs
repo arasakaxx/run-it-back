@@ -207,12 +207,22 @@ impl<'a> Store<'a> {
             .remove(&Key::Commitment(player.clone(), level.clone()));
     }
 
-    /// Keep the hub, its code, the engine tag and the engine's code alive.
+    /// Keep the hub, its code and the engine tag alive.
     pub fn extend_hub(&self) {
         self.env.storage().instance().extend_ttl(KEEP_MIN, KEEP);
         self.env
             .executable_refs()
             .extend_ttl(&engine_tag(self.env), KEEP_MIN, KEEP);
+    }
+
+    /// Keep the engine's code alive. It is reached through a level that runs it;
+    /// without one, creating the next level does the same.
+    pub fn extend_engine(&self, open: &Vec<Address>) {
+        if let Some(level) = open.first() {
+            self.env
+                .deployer()
+                .extend_ttl_for_code(level, KEEP_MIN, KEEP);
+        }
     }
 
     /// Keep everything one level needs alive. `KEEP_MIN` is 15 days longer than
