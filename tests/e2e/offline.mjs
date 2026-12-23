@@ -27,6 +27,7 @@ export async function offlineTests(suite, browser, url) {
     await page.keyboard.up("ArrowRight");
     const after = await stage(page);
     assert.ok(after.x > before.x + 256 * 16, "the arrow key moves the bear");
+    assert.equal(await page.evaluate(() => document.querySelector("#intro").classList.contains("gone")), true);
     await page.waitForSelector("#notice:not([hidden])", { timeout: 20_000 });
     assert.match(await page.textContent("#notice"), /Offline play/);
     await leave(page);

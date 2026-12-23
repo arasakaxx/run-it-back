@@ -20,6 +20,7 @@ const REFRESH_MS = 30_000;
 const CARD_DELAY_MS = 650;
 const SPACE_AGAIN_MS = 900; // a jump held or mashed at the flag must not skip the result
 const PANELS = ["levels", "make", "engine", "how"];
+const claimOver = (claim) => claim.step === "done" || claim.refused !== undefined;
 const LEVEL_ADDRESS = /^C[A-Z2-7]{55}$/;
 
 class App {
@@ -27,6 +28,7 @@ class App {
   draft = null; // { bytes } while testing a draft
   #editor = null;
   #first = true;
+  #moving = false;
   #clearedAt = 0;
   #cardTimer = 0;
 
@@ -94,12 +96,14 @@ class App {
     this.film.stop();
     this.result.close();
     this.stage.retry();
+    if (this.lastClaim && !claimOver(this.lastClaim)) this.#claimChanged(this.lastClaim); // keep it in sight
   }
 
   // --- what happens on the stage -------------------------------------------
 
   #attempt() {
     const { stage, level } = this;
+    this.#moving = false;
     if (level) this.#syncGhost();
     this.hud.attempt(stage.attempts, {
       first: this.#first && stage.attempts === 1, stars: stage.level.stars.length,
@@ -143,7 +147,8 @@ class App {
     const { stage, hud, film, result } = this;
     hud.tick(stage.ticks);
     film.update();
-    if (stage.phase === "running" && stage.ticks === 1) {
+    if (stage.phase === "running" && !this.#moving) {
+      this.#moving = true; // a slow frame can run several ticks, so do not look for tick 1
       this.#first = false;
       hud.started();
     }
@@ -229,7 +234,6 @@ class App {
   }
   #claimChanged(claim) {
     const pill = $("claim-pill");
-    const over = claim.step === "done" || claim.refused !== undefined;
     pill.textContent = claim.step === "done" ? "Record claimed" : claim.refused !== undefined ? "Claim refused" : claim.trouble ? "Claim paused" : "Claiming…";
     const watched = this.result.showing === "claim";
     pill.hidden = watched;
@@ -239,7 +243,6 @@ class App {
     };
     if (watched) this.result.showClaim(claim);
     this.lastClaim = claim;
-    if (over && watched) pill.hidden = true;
   }
 
   /** Pay out a finished bounty. Anyone may do this, for anyone. */
