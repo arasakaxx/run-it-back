@@ -20,25 +20,28 @@ import { pathToFileURL } from "node:url";
 import { BUTTON, decodeInputs, encodeInputs, loadEngine } from "../engine-web/engine.mjs";
 import { MOVES, planner } from "./lib/field.mjs";
 import { STATUS, hazardCycle, random, read } from "./lib/snapshot.mjs";
-import { spread } from "./solver.mjs";
 
 const { JUMP } = BUTTON;
 const HOLD = 4; // ticks per search step; margins must be smaller
+const PER_TILE = 10; // candidates kept per tile, so that detours survive
+const BEHIND = 32; // ticks a copy may lag before it counts as lost, such as in a pit
+const LONGEST = 2700; // give up on runs of 45 seconds and more
 const TAIL = 45; // ticks a late copy may take to finish after the run itself
 
 /** How people play. Times are in ticks. */
 export const STYLES = {
   // Somebody seeing the level for the first time, who still gets it right.
-  opening: { margin: 3, start: 30, between: 8, settle: 8 },
+  opening: { margin: 3, start: 30, between: 8, settle: 16 },
   // Somebody who has learned the level.
   confident: { margin: 2, start: 8, between: 8, settle: 0 },
 };
 
 /**
  * One mask per tick, or null. `route` is a list of [column, row] tiles to visit
- * in order, to make the run take the way a newcomer would.
+ * in order, to make the run take the way a newcomer would. If there is no run,
+ * `trouble` (an object) is filled with the furthest state the search got to.
  */
-export function humanRun(engine, level, style = STYLES.confident, { route = [], beam = 250, plan } = {}) {
+export function humanRun(engine, level, style = STYLES.confident, { route = [], beam = 500, plan, trouble } = {}) {
   plan ??= planner(engine, level, route);
   const sim = engine.play(level);
   const cycle = hazardCycle(level);
@@ -46,7 +49,7 @@ export function humanRun(engine, level, style = STYLES.confident, { route = [], 
 
   /** Play one mask from a copy's state; null if it dies or, later, falls behind. */
   const go = (copy, mask, ticks) => {
-    if (copy.cleared || ticks === 0) return copy;
+    if (!copy || copy.cleared || ticks === 0) return copy;
     sim.load(copy.snap);
     const status = sim.step(mask, ticks);
     if (status === STATUS.CLEARED) return { ...copy, cleared: true };
@@ -63,75 +66,87 @@ export function humanRun(engine, level, style = STYLES.confident, { route = [], 
   const snap = sim.save();
   const spawn = { snap, state: read(snap), stop: 0 };
   let front = [{ main: spawn, before: spawn, copies: [], mask: 0, since: 99, stood: 0, edges: 0, from: null }];
-  const seen = new Set();
-  for (let tick = 0; tick < engine.constants.MAX_TICKS && front.length; tick += HOLD) {
-    const next = [];
-    for (const node of front) {
+  const seen = new Map();
+  for (let tick = 0; tick < LONGEST && front.length; tick += HOLD) {
+    // First where the run itself can go, best first; the copies cost far more.
+    const options = [];
+    for (const from of front) {
       for (const mask of MOVES) {
-        const change = mask !== node.mask;
+        const change = mask !== from.mask;
         if (change) {
-          if (tick < start || node.since < between) continue;
-          if (mask & JUMP & ~node.mask && (!node.main.state.grounded || node.stood < settle)) continue;
+          if (tick < start || from.since < between) continue;
+          if (mask & JUMP & ~from.mask && (!from.main.state.grounded || from.stood < settle)) continue;
         }
-        const main = go(node.main, mask, HOLD);
+        const main = go(from.main, mask, HOLD);
         if (!main) continue;
-        let copies = [];
-        let fine = true;
-        for (const copy of node.copies) {
-          const moved = go(copy, mask, HOLD);
-          if (!moved) { fine = false; break; }
-          copies.push(moved);
-        }
-        if (!fine) continue;
-        if (change) {
-          const early = go(go(node.before, node.mask, HOLD - margin) ?? {}, mask, margin);
-          const early2 = early && go(early, mask, HOLD);
-          const late = go(node.main, node.mask, margin);
-          const late2 = late && go(late, mask, HOLD - margin);
-          if (!early2 || !late2) continue;
-          copies.push(early2, late2);
-        }
-        const edges = node.edges + (change ? 1 : 0);
-        if (main.cleared) {
-          if (!copies.every((copy) => finishes(copy, mask))) continue;
-          const run = trace({ mask, from: node });
-          if (tolerance(engine, level, run, margin) >= margin) return centred(engine, level, run, margin);
-          continue;
-        }
-        const left = plan.ticksToGo(main.state, main.stop);
-        if (!copies.every((copy) => copy.cleared || plan.ticksToGo(copy.state, copy.stop) < left + 32)) continue;
-        copies = extremes(copies);
-        const { state } = main;
-        const stood = state.grounded ? node.stood + HOLD : 0;
-        const id = `${state.x >> 9},${state.y >> 9},${state.vx >> 7},${state.vy >> 8},${mask},${state.stars},${main.stop},${Math.min(stood, settle)},${Math.min(tick, start)},${Math.min(change ? HOLD : node.since + HOLD, between)},${tick % cycle}`;
-        if (seen.has(id)) continue;
-        seen.add(id);
-        next.push({
-          main, before: node.main, copies, mask, edges, stood, from: node,
-          since: change ? HOLD : node.since + HOLD,
-          place: (state.x >> 12) * 65536 + ((state.y >> 12) + 64) * 256 + state.stars,
-          score: left + 3 * edges, // of two equal ways, the one with fewer presses
-        });
+        const edges = from.edges + (change ? 1 : 0);
+        const left = main.cleared ? 0 : plan.ticksToGo(main.state, main.stop);
+        if (left >= 1e6) continue; // cannot finish from here
+        options.push({ from, mask, change, main, edges, left, score: left + 3 * edges }); // fewer presses win a tie
       }
     }
-    front = spread(next, beam, 10);
+    options.sort((a, b) => a.score - b.score);
+
+    const next = [];
+    const crowd = new Map();
+    for (const { from, mask, change, main, edges, left, score } of options) {
+      if (next.length === beam) break;
+      const { state } = main;
+      const stood = state.grounded ? from.stood + HOLD : 0;
+      const since = change ? HOLD : from.since + HOLD;
+      const waiting = Math.abs(state.vx) < 128 ? 0.5 : 0; // or those hurrying on crowd out those who wait
+      const place = (state.x >> 12) * 65536 + ((state.y >> 12) + 64) * 256 + state.stars + waiting;
+      const id = `${state.x >> 9},${state.y >> 9},${state.vx >> 7},${state.vy >> 8},${mask},${state.stars},${main.stop},${Math.min(stood, settle)},${Math.min(tick, start)},${Math.min(since, between)},${tick % cycle}`;
+      if (!main.cleared && ((crowd.get(place) ?? 0) >= PER_TILE || (seen.get(id) ?? 0) >= 2)) continue;
+      const copies = mistakes(from, mask, change, main, left);
+      if (!copies) continue;
+      if (main.cleared) {
+        if (!copies.every((copy) => finishes(copy, mask))) continue;
+        const run = trace({ mask, from });
+        if (tolerance(engine, level, run, margin) >= margin) return centred(engine, level, run, margin);
+        continue;
+      }
+      seen.set(id, (seen.get(id) ?? 0) + 1);
+      crowd.set(place, (crowd.get(place) ?? 0) + 1);
+      next.push({ main, before: from.main, copies, mask, edges, stood, since, from });
+      if (trouble && !(trouble.ticksToGo <= left)) Object.assign(trouble, { ticksToGo: left, tick, state });
+    }
+    front = next;
   }
   return null;
+
+  /** The copies one step on, with new ones if the buttons change; null if one of them is lost. */
+  function mistakes(from, mask, change, main, left) {
+    const copies = [];
+    if (change) {
+      for (let by = margin; by > 0; by--) {
+        const early = go(go(go(from.before, from.mask, HOLD - by), mask, by), mask, HOLD);
+        if (!early) return null;
+        const late = go(go(from.main, from.mask, by), mask, HOLD - by);
+        if (!late) return null;
+        copies.push(early, late);
+      }
+    }
+    for (const copy of from.copies) {
+      const moved = go(copy, mask, HOLD);
+      if (!moved) return null;
+      copies.push(moved);
+    }
+    const behind = (copy) => !copy.cleared && plan.ticksToGo(copy.state, copy.stop) > left + BEHIND;
+    return !main.cleared && copies.some(behind) ? null : distinct(copies);
+  }
 }
 
-/** Copies in the same state except for x behave alike, so the outermost two will do. */
-function extremes(copies) {
-  const groups = new Map();
+/** Copies that have met again (same position, speed and memory) stay together from there. */
+function distinct(copies) {
+  const known = new Map();
   for (const copy of copies) {
     if (copy.cleared) continue;
     const { x, y, vx, vy, flags, stars } = copy.state;
-    const id = `${y},${vx},${vy},${flags},${stars},${copy.stop}`;
-    const group = groups.get(id) ?? { low: copy, high: copy };
-    if (x < group.low.state.x) group.low = copy;
-    if (x > group.high.state.x) group.high = copy;
-    groups.set(id, group);
+    const [coyote, buffer] = copy.snap.subarray(29, 31);
+    known.set(`${x},${y},${vx},${vy},${flags},${stars},${coyote},${buffer},${copy.stop}`, copy);
   }
-  return [...groups.values()].flatMap(({ low, high }) => (low === high ? [low] : [low, high]));
+  return [...known.values()];
 }
 
 function trace(node) {

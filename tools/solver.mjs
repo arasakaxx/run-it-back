@@ -69,7 +69,9 @@ export function search(engine, level, { beam = 1000, hold = 4, wait = 0, plan = 
         const id = `${state.x >> 8},${state.y >> 8},${state.vx >> 6},${state.vy >> 7},${state.flags & 7},${state.stars},${phase}`;
         if (seen.has(id)) continue;
         seen.add(id);
-        next.push({ snap, move, from, place: (state.x >> 12) * 65536 + ((state.y >> 12) + 64) * 256 + state.stars,
+        const waiting = Math.abs(state.vx) < 128 ? 0.5 : 0; // or those hurrying on crowd out those who wait
+        next.push({ snap, move, from,
+          place: (state.x >> 12) * 65536 + ((state.y >> 12) + 64) * 256 + state.stars + waiting,
           score: plan.ticksToGo(state, 0) });
       }
     }
