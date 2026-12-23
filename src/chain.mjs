@@ -8,6 +8,8 @@ import { store, toHex } from "./store.mjs";
 
 const PAGE = 20; // the hub returns at most this many levels per call
 const BATCH = 100; // ledger entries per request
+/** The client signs for 60 seconds; a few more for a ledger to close and be reported. */
+const TRANSACTION_LIFE_MS = 75_000;
 const hubSpec = new contract.Spec(specs.hub);
 const levelSpec = new contract.Spec(specs.level);
 
@@ -106,6 +108,20 @@ export class Chain {
         return signed;
       },
     });
+  }
+
+  /**
+   * What became of a transaction sent at `sentAt` (ms): { worked, ledger }, or null
+   * if it can no longer get into a ledger. Waits until one of these is certain.
+   */
+  async finished(hash, sentAt = 0) {
+    for (;;) {
+      const expired = Date.now() - sentAt > TRANSACTION_LIFE_MS;
+      const found = await this.server.getTransaction(hash);
+      if (found.status !== "NOT_FOUND") return { worked: found.status === "SUCCESS", ledger: found.ledger };
+      if (expired) return null;
+      await sleep(1000);
+    }
   }
 
   async untilLedger(target) {

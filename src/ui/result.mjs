@@ -1,8 +1,9 @@
 // The card after a clear, and the claim that can follow from it.
 import { STEPS } from "../claims.mjs";
-import { count, dateTime, explain, explorer, seconds, shortAddress, xlm } from "../text.mjs";
+import { TICKS_PER_SECOND } from "../clock.mjs";
+import { SECONDS_PER_LEDGER, count, dateTime, explain, explorer, seconds, shortAddress, xlm } from "../text.mjs";
 import { mine } from "../world.mjs";
-import { $, button, during, h, link } from "./dom.mjs";
+import { $, bringIntoView, button, during, h, link } from "./dom.mjs";
 
 const card = $("result");
 
@@ -16,17 +17,23 @@ export class ResultCard {
   }
   close() {
     card.hidden = true;
+    this.app.renderer.setSide(0);
     this.showing = null;
     document.body.classList.remove("busy");
   }
-  #show(showing, title, ...content) {
+  /**
+   * The title and the buttons always stay in view; what is between them scrolls
+   * if the window is low. `actions` is a list of buttons, the main one first.
+   */
+  #show(showing, title, content, actions) {
     this.showing = showing;
-    card.replaceChildren(h("h2", {}, title), ...content.flat().filter(Boolean));
+    const body = h("div", { class: "card-body", tabIndex: 0 }, ...content.flat());
+    card.replaceChildren(h("h2", {}, title), body, h("div", { class: "actions" }, ...actions));
     card.hidden = false;
     document.body.classList.add("busy");
-  }
-  #actions(...buttons) {
-    return h("div", { class: "actions" }, ...buttons);
+    // On a phone the card covers most of the width anyway.
+    const beside = innerWidth - card.offsetWidth > card.offsetWidth;
+    this.app.renderer.setSide(beside ? innerWidth - card.offsetLeft : 0);
   }
   #again(text = "Run it back") {
     return button([h("kbd", {}, "R"), ` ${text}`], () => this.app.retry());
@@ -81,7 +88,9 @@ export class ResultCard {
       : `You have cleared ${cleared} of ${levels.length} levels.`));
     const verdict = h("div", { "aria-live": "polite" });
     const check = button("Check on-chain", () => this.#check(check, verdict, run, level));
-    this.#show("result", title, timeBars(run.ticks, record.ticks, holding ? "Your record" : "Record"), lines, verdict, this.#actions(main, this.#next({ class: main ? undefined : "main" }), this.#again(), check, this.#payout(level, phase)));
+    this.#show("result", title,
+      [timeBars(run.ticks, record.ticks, holding ? "Your record" : "Record"), verdict, lines],
+      [main, this.#next({ class: main ? undefined : "main" }), this.#again(), check, this.#payout(level, phase)]);
   }
 
   #whyNot(phase, { info, record }) {
@@ -100,13 +109,14 @@ export class ResultCard {
         const same = theirs.cleared && theirs.ticks === run.ticks && theirs.state_hash === run.stateHash;
         verdict.replaceChildren(same
           ? h("p", { class: "good" }, h("b", {}, "The contract agrees. "),
-            `It pressed the same buttons for ${count(theirs.ticks)} ticks (60 a second), cleared the level in ${seconds(theirs.ticks)} s, and its fingerprint of every step, ${theirs.state_hash.toString(16).slice(0, 8)}…, matches your browser's. This was a free test: nothing was sent.`)
+            `It pressed the same buttons for ${count(theirs.ticks)} ticks (${TICKS_PER_SECOND} a second), cleared the level in ${seconds(theirs.ticks)} s, and its fingerprint of every step, ${theirs.state_hash.toString(16).slice(0, 8)}…, matches your browser's. This was a free test: nothing was sent.`)
           : h("p", { class: "bad" }, h("b", {}, "The contract got a different result. "),
             `It says ${theirs.cleared ? "cleared" : "not cleared"} after ${seconds(theirs.ticks)} s. This should not happen; the engine may have been updated since this page was loaded.`));
         if (same) this.app.sound.confirm();
       } catch (error) {
         verdict.replaceChildren(h("p", { class: "bad" }, explain(error)));
       }
+      bringIntoView(verdict);
     });
   }
 
@@ -120,9 +130,8 @@ export class ResultCard {
     const verdict = h("div", { "aria-live": "polite" });
     const check = button("Check on-chain", () => this.#check(check, verdict, run, null));
     this.#show("draft", "It can be beaten!",
-      h("p", {}, `You cleared it in ${seconds(run.ticks)} s, so you may publish it. This clear would be the opening record: `, h("b", {}, "public, and the time to beat."), " Want a tougher or an easier one? Run it again."),
-      verdict,
-      this.#actions(button("Publish…", () => this.app.publishDraft(), { class: "main" }), this.#again(), button("Back to the editor", () => this.app.backToEditor()), check));
+      [verdict, h("p", {}, `You cleared it in ${seconds(run.ticks)} s, so you may publish it. This clear would be the opening record: `, h("b", {}, "public, and the time to beat."), " Want a tougher or an easier one? Run it again.")],
+      [button("Publish…", () => this.app.publishDraft(), { class: "main" }), this.#again(), button("Back to the editor", () => this.app.backToEditor()), check]);
   }
 
   // --- claiming ----------------------------------------------------------
@@ -130,7 +139,7 @@ export class ResultCard {
   claim(run) {
     this.showClaim(null);
     this.app.claim(run).catch((error) => {
-      this.#show("claim", "Claim not started", h("p", { class: "bad" }, explain(error)), this.#actions(this.#again()));
+      this.#show("claim", "Claim not started", [h("p", { class: "bad" }, explain(error))], [this.#again()]);
     });
   }
 
@@ -141,41 +150,46 @@ export class ResultCard {
     if (claim?.refused !== undefined) return this.#refused(claim);
     const at = claim ? STEPS.indexOf(claim.step) : 0;
     const step = (n, text) => h("li", { class: n < at ? "past" : n === at ? "now" : "", "aria-current": n === at ? "step" : undefined }, text);
-    this.#show("claim", "Claiming the record",
+    const news = claim?.trouble
+      ? h("p", { class: "bad" }, explain(claim.trouble))
+      : claim?.elsewhere && h("p", { class: "info" }, "This level is already being claimed, in another tab or from an earlier run. This one waits for that, and nothing is sent twice.");
+    this.#show("claim", "Claiming the record", [
+      news,
       h("ol", { class: "progress" },
         step(0, "Get a free test account ready"),
         step(1, "Send a sealed fingerprint of your run, so nobody can copy it"),
-        step(2, "Wait for the next block, about 5 seconds"),
+        step(2, `Wait for the next block, about ${SECONDS_PER_LEDGER} seconds`),
         step(3, "Open the run: the contract replays it, button by button")),
-      claim?.trouble
-        ? [h("p", { class: "bad" }, explain(claim.trouble)), this.#actions(button("Carry on", () => this.app.resume(claim), { class: "main" }), this.#again("Play on"))]
-        : [h("p", { class: "small" }, "You can play on while this runs. If you close the page, it carries on when you come back."), this.#actions(this.#again("Play on"))]);
+      !news && h("p", { class: "small" }, "You can play on while this runs. If you close the page, it carries on when you come back."),
+    ], claim?.trouble
+      ? [button("Carry on", () => this.app.resume(claim), { class: "main" }), this.#again("Play on")]
+      : [this.#again("Play on")]);
+    const now = card.querySelector(".progress .now");
+    if (now && !news) bringIntoView(now);
   }
 
   #claimed(claim, level) {
     const phase = level && this.app.world.phaseOf(level);
-    this.#show("claim", "The record is yours",
-      timeBars(claim.ticks, claim.previous, "Old record"),
+    const links = [claim.commitTx && link("the sealed run", explorer.tx(claim.commitTx)), claim.revealTx && link("the replay", explorer.tx(claim.revealTx))].filter(Boolean);
+    this.#show("claim", "The record is yours", [
       h("p", { class: "good" }, `The contract replayed your ${count(claim.ticks)} ticks and got the same result as your browser: `, h("b", {}, `${seconds(claim.ticks)} s.`)),
+      timeBars(claim.ticks, claim.previous, "Old record"),
+      links.length > 0 && h("p", { class: "links" }, "See it on the public ledger: ", links[0], links[1] && [" and ", links[1]], "."),
       h("p", {}, `You now hold the record for ${claim.name}.`, level ? ` The ${xlm(level.info.pot)} XLM prize goes to whoever holds it on ${dateTime(phase.deadline)}, so someone can still beat you.` : ""),
-      h("p", { class: "links" }, "See it on the public ledger: ",
-        claim.commitTx && [link("the sealed run", explorer.tx(claim.commitTx)), " and "],
-        claim.revealTx && link("the replay", explorer.tx(claim.revealTx)), "."),
-      this.#actions(this.#again("Beat it again"), this.#next()));
+    ], [this.#again("Beat it again"), this.#next()]);
   }
 
   #refused(claim) {
-    this.#show("claim", "Not this time",
+    this.#show("claim", "Not this time", [
       h("p", { class: "bad" }, explain({ code: claim.refused })),
       claim.commitTx && h("p", { class: "links" }, "Your sealed run is ", link("on the public ledger", explorer.tx(claim.commitTx)), ", but it changed nothing."),
-      this.#actions(this.#again()));
+    ], [this.#again()]);
   }
 
   message(title, ...content) {
-    this.#show("message", title, ...content, this.#actions(this.#again("Play on")));
+    this.#show("message", title, content, [this.#again("Play on")]);
   }
 }
-
 
 /** Two bars: shorter is faster. */
 function timeBars(yours, record, label) {

@@ -17,6 +17,11 @@ export function h(tag, props = {}, ...children) {
 export const button = (text, onclick, props = {}) => h("button", { type: "button", onclick, ...props }, text);
 export const link = (text, href) => h("a", { href, target: "_blank", rel: "noopener" }, text);
 
+/** Scroll the card or panel around an element just far enough to show all of it. */
+export function bringIntoView(element) {
+  element.scrollIntoView({ block: "nearest", behavior: "instant" });
+}
+
 /** Run an async action from a button: disabled while it runs. */
 export async function during(element, text, action) {
   const before = [...element.childNodes];

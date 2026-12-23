@@ -1,19 +1,13 @@
 // The engine room: which engine runs, whether another is waiting, and the
 // recorded attempts to change it.
 import { deployment, history } from "../../vendor/data.mjs";
-import { dateTime, explain, explorer, plural, timeOfLedger } from "../text.mjs";
-import { $, button, during, h, link } from "./dom.mjs";
+import { SECONDS_PER_LEDGER, count, dateTime, explain, explorer, plural, timeOfLedger } from "../text.mjs";
+import { $, button, bringIntoView, during, h, link } from "./dom.mjs";
 
 const now = $("engine-now");
 
 export async function showEngine(app) {
-  $("engine-history-note").replaceChildren(
-    `On ${history.date} a script tried it on a test hub with four levels, on `, link("this contract", explorer.contract(history.hub)), ":");
-  $("engine-history").replaceChildren(
-    h("li", {}, "An engine with slightly different physics was ", link("proposed", explorer.tx(history.proposedBad)), "."),
-    h("li", {}, "The contract replayed the records on it, found a difference and ", h("b", {}, "refused it: "), link("the failed transaction", explorer.tx(history.rejected)), ". Every level kept the old engine."),
-    h("li", {}, "A second engine that behaves the same was ", link("proposed", explorer.tx(history.proposedGood)), "."),
-    h("li", {}, "All four records replayed to the same result, and ", h("b", {}, "one transaction moved all four levels to it: "), link("the accepted transaction", explorer.tx(history.accepted)), "."));
+  showHistory(history);
   if (!now.childElementCount) now.replaceChildren(h("p", { class: "info" }, "Asking Stellar testnet…"));
   try {
     const chain = await app.chain();
@@ -24,8 +18,21 @@ export async function showEngine(app) {
   }
 }
 
+/** Every number and link in here comes from EVIDENCE.md, by way of web/tools/build.mjs. */
+function showHistory({ demo, full }) {
+  const million = (n) => `${count(Math.round(n / 1e6))} million`;
+  $("engine-history-note").replaceChildren(
+    `On ${demo.date} a script tried it on a test hub with ${plural(demo.levels, "level")}, on `, link("this contract", explorer.contract(demo.hub)), ":");
+  $("engine-history").replaceChildren(
+    h("li", {}, "An engine with slightly different physics was ", link("proposed", explorer.tx(demo.proposedBad)), "."),
+    h("li", {}, "The contract replayed the records on it, found a difference and ", h("b", {}, "refused it: "), link("the failed transaction", explorer.tx(demo.rejected)), ". Every level kept the old engine."),
+    h("li", {}, "A second engine that behaves the same was ", link("proposed", explorer.tx(demo.proposedGood)), "."),
+    h("li", {}, `All ${plural(demo.levels, "record")} replayed to the same result, and `, h("b", {}, "one transaction moved every level to it: "), link("the accepted transaction", explorer.tx(demo.accepted)), "."),
+    h("li", {}, `The same on `, link("a full hub", explorer.contract(full.hub)), `, on ${full.date}: ${plural(full.replayed, "record")} replayed and `, h("b", {}, `${plural(full.levels, "level")} moved in one transaction`), `, with ${million(full.instructions)} of the ${million(full.limit)} computing steps a transaction may take: `, link("that transaction", explorer.tx(full.accepted)), "."));
+}
+
 function facts({ engine, version, open, config }) {
-  const minutes = Math.round((config.timelock_ledgers * 5) / 60);
+  const minutes = Math.round((config.timelock_ledgers * SECONDS_PER_LEDGER) / 60);
   return h("dl", { class: "facts" },
     h("dt", {}, "Engine in use"), h("dd", {}, `version ${version}`, engine === deployment.engineWasmHash ? ", the one this game was built with" : ""),
     h("dt", {}, "Its code"), h("dd", {}, h("code", {}, engine)),
@@ -55,6 +62,7 @@ function recheck(app, chain, { open }) {
       verdict.className = "bad";
       verdict.textContent = explain(error);
     }
+    bringIntoView(verdict);
   }));
   return h("div", {}, verdict, ask);
 }

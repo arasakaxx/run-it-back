@@ -4,6 +4,7 @@
 //   node web/tools/capture.mjs                 list the scenarios
 //   node web/tools/capture.mjs first-visit     record one (or several, by name)
 //   node web/tools/capture.mjs all             record everything, about eight minutes
+//   node web/tools/capture.mjs media           make web/media/ for the README
 //
 // Clips go to web/clips/ (ignored by git) as MP4, 60 frames a second, with the
 // game's own sound. Needs ffmpeg. The runs are recorded ones from
@@ -11,7 +12,7 @@
 // Scenarios marked "testnet" make a hub of their own with the eight levels and
 // use real transactions there. The public hub is only read.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +23,8 @@ import { makeTestHub } from "../../tests/e2e/testhub.mjs";
 import { serve } from "./serve.mjs";
 
 const SIZE = { width: 1920, height: 1080 };
+const LOOP_SECONDS = 7.8;
+const HERO_TICK = 338;
 const OUT = fileURLToPath(new URL("../clips/", import.meta.url));
 const wait = (page, seconds) => page.waitForTimeout(seconds * 1000);
 const phase = (page, name) => page.waitForFunction((wanted) => window.runItBack.stage.phase === wanted, name, { timeout: 90_000 });
@@ -224,6 +227,25 @@ function instrument() {
   });
 }
 
+/** Save every picture the page draws, with its time. `stop` writes frames.txt for ffmpeg. */
+async function startFilm(page, folder, { width, height }) {
+  const frames = [];
+  const camera = await page.context().newCDPSession(page);
+  camera.on("Page.screencastFrame", ({ data: image, metadata, sessionId }) => {
+    const file = `${String(frames.length).padStart(6, "0")}.jpg`;
+    writeFileSync(join(folder, file), Buffer.from(image, "base64"));
+    frames.push({ file, at: metadata.timestamp });
+    camera.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  });
+  await camera.send("Page.startScreencast", { format: "jpeg", quality: 95, maxWidth: width, maxHeight: height, everyNthFrame: 1 });
+  return { async stop() {
+    await camera.send("Page.stopScreencast");
+    const list = frames.map(({ file, at }, i) => `file '${file}'\nduration ${((frames[i + 1]?.at ?? at + 1 / 60) - at).toFixed(5)}`);
+    writeFileSync(join(folder, "frames.txt"), `${list.join("\n")}\n`);
+    return frames;
+  } };
+}
+
 async function record(browser, url, name, { run, prepare, testnet }, data) {
   const folder = mkdtempSync(join(tmpdir(), "run-it-back-clip-"));
   const context = await browser.newContext({ viewport: SIZE });
@@ -235,23 +257,13 @@ async function record(browser, url, name, { run, prepare, testnet }, data) {
   await page.mouse.click(5, SIZE.height - 5); // lets the page make sound; nothing is there
   await prepare?.(page);
 
-  const frames = [];
-  const camera = await context.newCDPSession(page);
-  camera.on("Page.screencastFrame", ({ data: image, metadata, sessionId }) => {
-    const file = `${String(frames.length).padStart(6, "0")}.jpg`;
-    writeFileSync(join(folder, file), Buffer.from(image, "base64"));
-    frames.push({ file, at: metadata.timestamp });
-    camera.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
-  });
-  await camera.send("Page.startScreencast", { format: "jpeg", quality: 95, maxWidth: SIZE.width, maxHeight: SIZE.height, everyNthFrame: 1 });
+  const film = await startFilm(page, folder, SIZE);
   await run(page);
-  await camera.send("Page.stopScreencast");
+  const frames = await film.stop();
   const sound = await page.evaluate(async () => window.tape && { startedAt: window.tape.startedAt, bytes: await window.tape.stop() });
   await context.close();
 
   const seconds = frames.at(-1).at - frames[0].at;
-  const list = frames.map(({ file, at }, i) => `file '${file}'\nduration ${((frames[i + 1]?.at ?? at + 1 / 60) - at).toFixed(5)}`);
-  writeFileSync(join(folder, "frames.txt"), `${list.join("\n")}\n`);
   const input = ["-f", "concat", "-i", join(folder, "frames.txt")];
   if (sound) {
     writeFileSync(join(folder, "sound.webm"), Uint8Array.from(sound.bytes));
@@ -266,10 +278,56 @@ async function record(browser, url, name, { run, prepare, testnet }, data) {
   console.log(`web/clips/${name}.mp4: ${seconds.toFixed(1)} s, ${(frames.length / seconds).toFixed(0)} new pictures a second${sound ? ", with sound" : ""}`);
 }
 
+/**
+ * The picture and the loop at the top of the README: level 1, against the ghost of
+ * its real opening record. The player's run is the "best" one of levels/shipped.mjs.
+ */
+async function media(browser, url) {
+  const { best } = SHIPPED[0];
+  const folder = new URL("../media/", import.meta.url);
+  mkdirSync(folder, { recursive: true });
+
+  /** A page with the race on, whose network never answers and whose banner stays away. */
+  const race = async (viewport) => {
+    const context = await browser.newContext({ viewport });
+    await context.route(/^https:/, () => {});
+    await context.addInitScript(() => localStorage.setItem("run-it-back:learnt", "true")); // no key hints: somebody who has played before
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.waitForFunction(() => window.runItBack?.stage.phase === "ready");
+    await page.keyboard.press("KeyG");
+    return page;
+  };
+  const until = (page, tick) => page.waitForFunction((wanted) => window.runItBack.stage.ticks >= wanted, tick, { polling: "raf", timeout: 60_000 });
+
+  const still = await race({ width: 1280, height: 720 });
+  await drive(still, best);
+  await until(still, HERO_TICK);
+  await still.screenshot({ path: fileURLToPath(new URL("hero.png", folder)) });
+  await still.context().close();
+
+  // At this size one art pixel is four screen pixels, so half the size is still sharp.
+  const size = { width: 1280, height: 800 };
+  const page = await race(size);
+  const temporary = mkdtempSync(join(tmpdir(), "run-it-back-media-"));
+  const film = await startFilm(page, temporary, size);
+  await drive(page, best);
+  await page.waitForSelector("#result:not([hidden])", { timeout: 60_000 });
+  await wait(page, 1.6);
+  const frames = await film.stop();
+  await page.context().close();
+  const total = frames.at(-1).at - frames[0].at;
+  const palette = "split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle";
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "concat", "-i", join(temporary, "frames.txt"), "-ss", Math.max(0, total - LOOP_SECONDS).toFixed(2),
+    "-vf", `fps=20,scale=640:-1:flags=area,${palette}`, "-loop", "0", fileURLToPath(new URL("play.gif", folder))]);
+  rmSync(temporary, { recursive: true });
+  for (const name of ["hero.png", "play.gif"]) console.log(`web/media/${name}: ${Math.round(statSync(new URL(name, folder)).size / 1024)} KB`);
+}
+
 const asked = process.argv.slice(2);
-const names = asked[0] === "all" ? Object.keys(SCENARIOS) : asked;
+const names = asked[0] === "media" ? [] : asked[0] === "all" ? Object.keys(SCENARIOS) : asked;
 const unknown = names.filter((name) => !SCENARIOS[name]);
-if (names.length === 0 || unknown.length) {
+if ((names.length === 0 && asked[0] !== "media") || unknown.length) {
   if (unknown.length) console.error(`Unknown: ${unknown.join(", ")}`);
   console.log("Scenarios (or all):");
   for (const [name, { about, testnet }] of Object.entries(SCENARIOS)) console.log(`  ${name.padEnd(16)}${about}${testnet ? " (testnet)" : ""}`);
@@ -278,6 +336,7 @@ if (names.length === 0 || unknown.length) {
 const site = await serve();
 const browser = await launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
 try {
+  if (asked[0] === "media") await media(browser, site.url);
   const hub = names.some((name) => SCENARIOS[name].testnet) && (console.log("making a hub on testnet for the clips…"), await makeTestHub());
   for (const name of names) await record(browser, site.url, name, SCENARIOS[name], hub?.data);
 } finally {
