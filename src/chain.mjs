@@ -81,9 +81,15 @@ export class Chain {
     return this.level(deployment.levels[0].address).view("replay_with", { level, inputs });
   }
 
+  /** The smallest prize the hub accepts for a level cleared in this many ticks, in stroops. */
+  async smallestPrize(ticks) {
+    return this.hub.view("min_pot", { ticks });
+  }
+
   /**
    * Send a hub call from a test account. `onSigned(txHash)` runs before the
-   * transaction leaves the browser, so its hash is never lost.
+   * transaction leaves the browser, so its hash is never lost. It runs again if
+   * the client has to sign again because the ledger changed in between.
    */
   async send(method, args, account, onSigned = () => {}) {
     const { signTransaction } = contract.basicNodeSigner(account.keypair, TESTNET.passphrase);
