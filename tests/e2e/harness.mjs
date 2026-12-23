@@ -14,7 +14,12 @@ const NETWORK = /soroban|ankr|friendbot/;
 export class Suite {
   passed = 0;
   failures = [];
+  /** `only` is a part of the names of the steps to run; without it all of them do. */
+  constructor(only = "") {
+    this.only = only;
+  }
   async step(name, action) {
+    if (!name.includes(this.only)) return;
     const started = performance.now();
     try {
       const note = await action();

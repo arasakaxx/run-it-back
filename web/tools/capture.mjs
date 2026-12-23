@@ -23,7 +23,7 @@ import { makeTestHub } from "../../tests/e2e/testhub.mjs";
 import { serve } from "./serve.mjs";
 
 const SIZE = { width: 1920, height: 1080 };
-const LOOP_SECONDS = 7.8;
+const LOOP_SECONDS = 7.2;
 const HERO_TICK = 338;
 const OUT = fileURLToPath(new URL("../clips/", import.meta.url));
 const wait = (page, seconds) => page.waitForTimeout(seconds * 1000);

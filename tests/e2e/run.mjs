@@ -5,6 +5,7 @@
 //   npm run test:web -- --live    also claims a record, publishes a level and pays
 //                                 it out on testnet, on a hub made for the test;
 //                                 about five minutes (--live-only: just that)
+//   npm run test:web -- --only editor   only the steps with this in their name
 //   npm run test:web -- --shots   also write the pictures in web/screenshots/
 //   npm run test:web -- --live --save   also write web/EVIDENCE-web.md
 import { serve } from "../../web/tools/serve.mjs";
@@ -14,7 +15,8 @@ import { lowWindowTests } from "./low-windows.mjs";
 import { offlineTests } from "./offline.mjs";
 import { liveTests } from "./live.mjs";
 
-const suite = new Suite();
+const at = process.argv.indexOf("--only");
+const suite = new Suite(at > 0 ? process.argv[at + 1] : "");
 const site = await serve();
 const browser = await launch();
 const only = process.argv.includes("--live-only");
