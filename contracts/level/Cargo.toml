@@ -1,0 +1,22 @@
+[package]
+name = "run-it-back-level"
+description = "One published level: holds the level bytes and replays runs on them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[features]
+# Same behaviour, version 2: the upgrade the demo activates.
+engine-v2 = []
+# TEST FIXTURE ONLY: one physics constant changed. The hub must refuse it.
+fixture-bad-physics = ["engine-v2", "run-it-back-engine/fixture-bad-physics"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+run-it-back-engine = { workspace = true }
+run-it-back-interface = { workspace = true }

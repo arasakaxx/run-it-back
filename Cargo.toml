@@ -2,6 +2,10 @@
 resolver = "2"
 members = [
     "engine",
+    "engine-web",
+    "contracts/interface",
+    "contracts/level",
+    "contracts/hub",
 ]
 
 [workspace.package]
@@ -13,6 +17,7 @@ publish = false
 [workspace.dependencies]
 soroban-sdk = "=30.0.0"
 run-it-back-engine = { path = "engine" }
+run-it-back-interface = { path = "contracts/interface" }
 
 [profile.release]
 opt-level = 3

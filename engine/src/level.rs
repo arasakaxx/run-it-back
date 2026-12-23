@@ -63,10 +63,8 @@ impl Hazard {
         (along(self.ax, self.dx), along(self.ay, self.dy))
     }
 
-    fn parse(bytes: &[u8], width: usize, height: usize) -> Result<Self, Error> {
-        let &[ax, ay, bx, by, p0, p1, f0, f1] = bytes else {
-            return Err(Error::LevelLength);
-        };
+    fn parse(bytes: &[u8; HAZARD_BYTES], width: usize, height: usize) -> Result<Self, Error> {
+        let &[ax, ay, bx, by, p0, p1, f0, f1] = bytes;
         let in_x = |v: u8| usize::from(v) <= width.wrapping_mul(2);
         let in_y = |v: u8| usize::from(v) <= height.wrapping_mul(2);
         let period = u32::from(u16::from_le_bytes([p0, p1]));
@@ -141,10 +139,8 @@ impl<'a> Level<'a> {
         }
 
         let mut hazards = [Hazard::default(); MAX_HAZARDS];
-        for (slot, raw) in hazards
-            .iter_mut()
-            .zip(hazard_bytes.chunks_exact(HAZARD_BYTES))
-        {
+        let (raw_hazards, _) = hazard_bytes.as_chunks::<HAZARD_BYTES>();
+        for (slot, raw) in hazards.iter_mut().zip(raw_hazards) {
             *slot = Hazard::parse(raw, width, height)?;
         }
 

@@ -1,0 +1,13 @@
+[package]
+name = "run-it-back-interface"
+description = "What the hub expects from a level contract: the types and the client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }

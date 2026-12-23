@@ -140,9 +140,12 @@ pub fn random_level(rng: &mut Rng) -> Vec<u8> {
     out
 }
 
-/// Random input log covering at most 3,600 ticks.
+/// Random input log covering at most 3,600 ticks; a quarter run the full distance.
 pub fn random_inputs(rng: &mut Rng) -> Vec<u8> {
-    let target = 1 + rng.below(3_600) as u32;
+    let target = match rng.below(4) {
+        0 => 3_600,
+        _ => 1 + rng.below(3_600) as u32,
+    };
     let mut out = vec![];
     let mut ticks = 0;
     while ticks < target {

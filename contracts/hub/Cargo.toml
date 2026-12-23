@@ -1,0 +1,19 @@
+[package]
+name = "run-it-back-hub"
+description = "Level factory, escrow, records and the engine upgrade gate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+run-it-back-interface = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+run-it-back-engine = { workspace = true }

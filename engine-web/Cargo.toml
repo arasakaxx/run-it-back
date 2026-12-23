@@ -1,0 +1,15 @@
+[package]
+name = "run-it-back-engine-web"
+description = "The engine as a plain Wasm module: raw exports over linear memory, no bindings generator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+run-it-back-engine = { workspace = true }
