@@ -13,6 +13,8 @@
     "parity": "node scripts/parity.mjs",
     "deploy": "node scripts/deploy.mjs",
     "demo": "node scripts/demo-live.mjs",
+    "verify": "node scripts/verify.mjs",
+    "check": "scripts/check.sh",
     "web": "node web/tools/serve.mjs",
     "build:web": "node web/tools/build.mjs",
     "snapshot:web": "node web/tools/snapshot.mjs",

@@ -15,9 +15,13 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { loadEngine } from "../engine-web/engine.mjs";
+import { SHIPPED } from "../levels/shipped.mjs";
 import { clearingCases, heaviestCases, randomCases } from "./lib/cases.mjs";
+import { guard } from "./lib/cli.mjs";
 import { link, saveEvidence } from "./lib/evidence.mjs";
 import { pathOf } from "./lib/paths.mjs";
+
+guard({ minutes: 15 });
 
 const { values: options } = parseArgs({
   options: {
@@ -28,7 +32,10 @@ const { values: options } = parseArgs({
 });
 
 const engine = await loadEngine();
-const handmade = [...clearingCases(engine), ...heaviestCases(engine)];
+const handmade = [...clearingCases(), ...heaviestCases(engine)];
+for (const { name, level, inputs } of clearingCases()) {
+  if (!engine.replay(level, inputs).cleared) throw new Error(`the stored run of ${name} does not clear`);
+}
 const cases = [...handmade, ...randomCases(Number(options.count))];
 const wasm = cases.map(replayInWasm);
 
@@ -107,9 +114,13 @@ async function replayOnTestnet() {
   compare("the testnet contract (simulated)", simulated);
   console.log(`testnet contract = Wasm in Node on ${simulated.length} cases (simulated)`);
 
-  // Real transactions: two clearing runs and the 3,600-tick run.
+  // Real transactions: two of the game's levels and the 3,600-tick run.
   const { runner } = await accounts(["runner"]);
-  const chosen = [0, 1, handmade.length - 1];
+  const chosen = [
+    cases.findIndex(({ name }) => name === `${SHIPPED[0].name}, best`),
+    cases.findIndex(({ name }) => name === `${SHIPPED.at(-1).name}, best`),
+    handmade.length - 1,
+  ];
   const report = [
     `- Native Rust and Wasm in Node agree on ${cases.length} cases.`,
     `- The deployed contract agrees on ${simulated.length} of them, simulated by the RPC server.`,

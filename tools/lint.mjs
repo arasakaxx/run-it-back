@@ -6,11 +6,11 @@
 //
 // errors: the level should not ship. warnings: look at it. The rules about runs
 // need the runs (opening, confident, best), so they are optional.
-import { pathToFileURL } from "node:url";
 import { decodeInputs, loadEngine } from "../engine-web/engine.mjs";
 import { planner, stepsTo, MOVES } from "./lib/field.mjs";
 import { STATUS, T, hazardCycle, patched, read } from "./lib/snapshot.mjs";
 import { playAttempts, record, tolerance, windows } from "./human.mjs";
+import { isMain } from "./lib/main.mjs";
 
 export const RULES = {
   margin: 1.15, // the opening record is at least this much slower than the best run
@@ -149,7 +149,7 @@ function biggestDrop(engine, level, masks) {
   return Math.round(most * 10) / 10;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (isMain(import.meta.url)) {
   const { SHIPPED } = await import("../levels/shipped.mjs");
   const engine = await loadEngine();
   for (const level of SHIPPED.filter((l) => !process.argv[2] || l.name === process.argv[2])) {

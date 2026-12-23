@@ -1,90 +1,121 @@
 #!/usr/bin/env node
-// The whole story on Stellar testnet, from nothing, in about ten minutes.
+// The whole story on Stellar testnet, from nothing, in three to four minutes.
 //
-//   node scripts/demo-live.mjs          run it and print links
-//   node scripts/demo-live.mjs --save   also update EVIDENCE.md
+//   npm run demo                  needs Node and a network connection, no keys
+//   npm run demo -- --save        also update EVIDENCE.md
 //
-// It makes fresh friendbot-funded accounts and a hub of its own with a very
-// short timelock, checks every claim, and stops with an error if one is false.
+// Makes fresh accounts and a hub of its own, plays the story, then reads every
+// transaction and balance back from the network and prints a table of checks.
+// Exits with 0 only if all of them pass.
+//
+// Most of the time goes into two timelocks. They are the shortest the hub
+// accepts (12 ledgers, about a minute each); a hub people rely on would have
+// far longer ones. The bounties last 24 ledgers. The hub accepts 12, but that
+// would not make this any faster and would leave little time on a slow day.
 import assert from "node:assert/strict";
-import { Address, xdr } from "@stellar/stellar-sdk";
-import { HUB_ERRORS, commitmentFor, newSalt } from "../client/hub.mjs";
-import { loadEngine } from "../engine-web/engine.mjs";
-import { link, saveEvidence } from "./lib/evidence.mjs";
-import { levelsWithRuns } from "./lib/runs.mjs";
+import { createHash } from "node:crypto";
+import { Address, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { HUB_ERRORS, commitmentFor, failureOf, newSalt } from "../client/hub.mjs";
+import { DEATHS, loadEngine } from "../engine-web/engine.mjs";
+import { Checks, guard } from "./lib/cli.mjs";
+import { link, replaceSection, saveEvidence } from "./lib/evidence.mjs";
+import { assertFollow, executablesOf } from "./lib/inspect.mjs";
+import { readWasm } from "./lib/paths.mjs";
+import { LEVELS } from "./lib/runs.mjs";
 import {
   XLM, accounts, balanceOf, createHub, explorer, hubCaller, ledgerKey, levelCaller, metricsOf,
-  sendRefused, untilLedger, upload,
+  sendRefused, server, untilLedger, upload,
 } from "./lib/testnet.mjs";
 
+guard({ minutes: 10 });
+
 const POT = 100n * XLM;
-const TIMELOCK = 12; // the shortest the hub accepts
-/** Two bounties end during the demo, the others stay open for a day. */
-const SHORT = 110;
-const LONG = 17_280;
+const TIMELOCK = 12;
+const DURATION = 24;
+/** What friendbot gives, and more than anybody can spend on fees here. */
+const STARTING_BALANCE = 10_000n * XLM;
+const FEES = 2n * XLM;
 
+const started = performance.now();
 const report = [];
-const engine = await loadEngine();
+const sentTransactions = [];
+let steps = 0;
 
-step("Fresh accounts, contracts uploaded, hub created");
-const { admin, creator, ana, ben } = await accounts(["admin", "creator", "ana", "ben"]);
-const hubWasm = await upload("hub", admin.signer);
-const v1 = await upload("level_v1", admin.signer);
-const v2 = await upload("level_v2", admin.signer);
-const bad = await upload("level_bad_physics", admin.signer);
+const engine = await loadEngine();
+const [contested, unbeaten] = LEVELS;
+const levels = [contested, unbeaten];
+
+console.log("Run It Back on Stellar testnet: test money, scripted players, real contracts.");
+
+const people = await accounts(["admin", "creator", "ana", "ben", "cleo"]);
+const { admin, creator, ana, ben, cleo } = people;
+step("Five new accounts from friendbot, 10,000 test XLM each");
+for (const [name, { address }] of Object.entries(people)) line(`${name.padEnd(8)}${address}`);
+
+const [hubWasm, v1, v2, bad] = await Promise.all([
+  upload("hub", admin.signer), upload("level_v1", creator.signer),
+  upload("level_v2", ana.signer), upload("level_bad_physics", ben.signer),
+]);
 const created = await createHub({
   admin, hubHash: hubWasm.wasmHash, engineHash: v1.wasmHash, timelock: TIMELOCK,
 });
 const hub = hubCaller(created.id);
+step("A new hub and engine, from the Wasm files in this repository");
 contract("Hub", hub.id);
 tx("Hub created", created.txHash);
 
-step("Four levels published, each with a pot of 100 XLM");
-const levels = levelsWithRuns(engine).slice(0, 4);
-for (const [i, level] of levels.entries()) {
-  const sent = await hub.send(
-    "create_level",
-    {
-      creator: creator.address,
-      level: level.bytes,
-      inputs: level.opening,
-      pot: POT,
-      duration_ledgers: i < 2 ? SHORT : LONG,
-    },
-    creator.signer,
-  );
-  level.id = sent.value;
-  contract(level.name, level.id);
-  tx(`Published "${level.name}"; the contract replayed its creator's clear`, sent.txHash, sent);
-}
-const [contested, unbeaten] = levels;
-assert.equal(await balanceOf(hub.id), 4n * POT);
-note("The hub holds 400 XLM");
+// The first timelock runs while the players play.
+const badProposal = hub.send("propose_engine", { wasm_hash: bad.wasmHash }, admin.signer);
+badProposal.catch(() => {}); // reported where it is awaited
 
-step("A level nobody has cleared cannot be published");
-await refusedLocally("NotCleared", "create_level", {
-  creator: creator.address,
-  level: contested.bytes,
-  inputs: contested.opening.slice(0, 3),
-  pot: POT,
-  duration_ledgers: SHORT,
+const publish = (level) => ({
+  creator: creator.address, level: level.bytes, inputs: level.opening, pot: POT,
+  duration_ledgers: DURATION,
 });
+for (const level of levels) {
+  const sent = await hub.send("create_level", publish(level), creator.signer);
+  level.id = sent.value;
+  level.tx = sent;
+}
+step("The creator publishes two levels by clearing them, with 100 XLM on each");
+for (const level of levels) {
+  contract(level.name, level.id);
+  tx(`Published "${level.name}"; the contract replayed its creator's clear of ${ticksOf(level, level.opening)} ticks`, level.tx.txHash, level.tx);
+}
+await refusedLocally("NotCleared", "create_level", { ...publish(contested), inputs: contested.opening.slice(0, 3) },
+  "A level its creator has not cleared cannot be published");
 
-step("Ana beats the creator: commit, then reveal");
-await commitAndReveal(ana, contested, contested.fast);
-const record = await hub.view("record", { level: contested.id });
-assert.equal(record.holder, ana.address);
-assert.equal(record.ticks, engine.replay(contested.bytes, contested.fast).ticks);
-note(`Ana holds the record: ${record.ticks} ticks, creator's time was ${ticksOf(contested, contested.opening)}`);
-
-step("Ben copies Ana's published run, then forges one");
-await refusedOnChain("NotFaster", ben, contested, record.inputs, "a copy of Ana's run, committed later");
+// Three players commit in one ledger and reveal in the next.
+const copy = contested.opening;
 const forged = contested.fast.slice(0, -1);
-await refusedOnChain("NotCleared", ben, contested, forged, "a run that stops short of the goal");
+const [copied, faked, faster] = await Promise.all([
+  commit(ben, copy), commit(cleo, forged), commit(ana, contested.fast),
+]);
+await untilLedger(Math.max(copied.ledger, faked.ledger, faster.ledger) + 1);
+const [copyRefused, fakeRefused, record] = await Promise.all([
+  revealRefused(ben, copied, "NotFaster"),
+  revealRefused(cleo, faked, "NotCleared"),
+  hub.send("reveal", faster.args, ana.signer),
+]);
 
-step("An engine with different physics is proposed, and the gate refuses it");
-await propose(bad, "the bad engine");
-const activate = {
+step("Ben hands in a copy of the creator's run");
+tx("Committed a hash of a run", copied.txHash, copied);
+tx("REJECTED a copy, committed after the original: failed with NotFaster (#13)", copyRefused, null, "NotFaster");
+
+step("Cleo hands in a run that stops one input short of the goal");
+tx("Committed a hash of a run", faked.txHash, faked);
+tx("REJECTED a run that does not clear: failed with NotCleared (#5)", fakeRefused, null, "NotCleared");
+
+step("Ana really is faster: she commits, then reveals");
+tx("Committed a hash of a run", faster.txHash, faster);
+tx("Revealed; the contract replayed the run and moved the record", record.txHash, record);
+note(`The record went from ${ticksOf(contested, contested.opening)} to ${record.value.ticks} ticks (60 per second)`);
+
+step("Somebody proposes an engine with different gravity, and the gate refuses it");
+const proposedBad = await badProposal;
+tx("Proposed the bad engine", proposedBad.txHash);
+await timelock(proposedBad.value);
+const activation = {
   levels: levels.map(({ id }) => id),
   reads: [ledgerKey.code(bad.wasmHash)],
   writes: [
@@ -92,95 +123,147 @@ const activate = {
     ledgerKey.data(hub.id, xdr.ScVal.scvExecutableTag("engine"), "persistent"),
   ],
 };
-const refused = await sendRefused(hub, "activate_engine", {}, ben.signer, activate);
-assert.equal(refused.code, 18);
-tx("REJECTED activation of the bad engine: failed with EngineBreaksRecord (#18)", refused.txHash);
-await expectVersion(1);
+const refused = await sendRefused(hub, "activate_engine", {}, ben.signer, activation);
+assert.equal(HUB_ERRORS[refused.code], "EngineBreaksRecord");
+tx("REJECTED activation of the bad engine: failed with EngineBreaksRecord (#18)", refused.txHash, null, "EngineBreaksRecord");
+note(whatTheGateSaw(refused.response));
 
-step("An engine with identical behaviour is accepted: one transaction, every level");
-await propose(v2, "engine version 2");
-const accepted = await hub.send("activate_engine", {}, ben.signer);
-assert.equal(accepted.value, 4);
-tx("ACCEPTED activation: four records replayed on the new engine, then all levels switched", accepted.txHash, accepted);
-await expectVersion(2);
-for (const { id } of levels) assert.equal(await hub.view("verify_record", { level: id }), true);
-assert.equal(await balanceOf(hub.id), 4n * POT);
-note("Every standing record still verifies, and the hub still holds 400 XLM");
+step("An engine with the same behaviour is accepted, and every level moves in one transaction");
+const proposedGood = await hub.send("propose_engine", { wasm_hash: v2.wasmHash }, admin.signer);
+tx("Proposed engine version 2", proposedGood.txHash);
+await timelock(proposedGood.value);
+const accepted = await hub.send("activate_engine", {}, cleo.signer);
+tx(`ACCEPTED activation: ${accepted.value} records replayed on the new engine, then all levels switched`, accepted.txHash, accepted);
 
-step("After the deadline anyone can settle");
 const { deadline } = await hub.view("level_info", { level: unbeaten.id });
-note(`Waiting for ledger ${deadline + 1}`);
 await untilLedger(deadline + 1);
-await settle(contested, ana, "Ana, the record holder");
-await settle(unbeaten, creator, "the creator, whom nobody beat");
-assert.equal(await balanceOf(hub.id), 2n * POT);
-await refusedLocally("AlreadySettled", "settle", { level: contested.id });
+const [paid, refunded] = await Promise.all([
+  hub.send("settle", { level: contested.id }, ben.signer),
+  hub.send("settle", { level: unbeaten.id }, cleo.signer),
+]);
+step("The deadlines have passed, and anyone can have the pots paid out");
+tx(`Settled "${contested.name}": 100 XLM paid to Ana, the record holder`, paid.txHash, paid);
+tx(`Settled "${unbeaten.name}": 100 XLM paid back to the creator, whom nobody beat`, refunded.txHash, refunded);
+await refusedLocally("AlreadySettled", "settle", { level: contested.id }, "A pot cannot be paid twice");
 
-console.log("\nEvery check passed.");
-if (process.argv.includes("--save")) {
-  saveEvidence("demo", "node scripts/demo-live.mjs --save", report.slice(1));
+console.log("\nReading everything back from the network");
+const checks = new Checks();
+await Promise.all([
+  ...sentTransactions.map(({ text, hash, expected }) => checks.run(text, () => readBack(hash, expected))),
+  checks.run("The hub runs artifacts/hub.wasm", async () => {
+    const wasm = createHash("sha256").update(readWasm("hub")).digest("hex");
+    assert.equal((await executablesOf([hub.id])).get(hub.id)?.wasm, wasm);
+    return wasm.slice(0, 16);
+  }),
+  checks.run("Both levels take their code from the hub's tag", async () => {
+    const ids = levels.map(({ id }) => id);
+    assertFollow(await executablesOf(ids), hub.id, ids);
+  }),
+  checks.run("Both levels run engine version 2", async () => {
+    for (const { id } of levels) assert.equal(await levelCaller(id).view("engine_version"), 2);
+  }),
+  checks.run("Both records still replay on the new engine", async () => {
+    for (const { id } of levels) assert.equal(await hub.view("verify_record", { level: id }), true);
+  }),
+  checks.run("Ana holds the record of the first level", async () => {
+    const { holder, ticks } = await hub.view("record", { level: contested.id });
+    assert.equal(holder, ana.address);
+    return `${ticks} ticks`;
+  }),
+  checks.run("The hub has paid everything out", () => holds(hub.id, 0n, 0n)),
+  checks.run("Ana is up one pot, less fees", () => holds(ana.address, STARTING_BALANCE + POT)),
+  checks.run("The creator is down one pot, less fees", () => holds(creator.address, STARTING_BALANCE - POT)),
+  checks.run("Ben and Cleo have won nothing", async () => {
+    await holds(ben.address, STARTING_BALANCE);
+    await holds(cleo.address, STARTING_BALANCE);
+  }),
+]);
+checks.report();
+console.log(`Took ${Math.round((performance.now() - started) / 1000)} seconds.`);
+if (process.argv.includes("--save") && !process.exitCode) {
+  saveEvidence("demo", "npm run demo -- --save", report.slice(1));
+  const show = (text, hash) => `- ${text}: ${link(`${hash.slice(0, 8)}…`, explorer.tx(hash))}`;
+  replaceSection("README.md", "demo", [
+    show("A faster run, replayed by the contract, takes the record", record.txHash),
+    show("A copy of somebody's run is refused", copyRefused),
+    show("An engine that would change a standing record is refused", refused.txHash),
+  ].join("\n"));
 }
 
 // --- steps ---------------------------------------------------------------
 
-async function commitAndReveal(player, level, inputs) {
-  const { salt } = await commit(player, level, inputs);
+async function commit(player, inputs) {
+  const args = { player: player.address, level: contested.id, inputs, salt: newSalt() };
   const sent = await hub.send(
-    "reveal", { player: player.address, level: level.id, inputs, salt }, player.signer,
+    "commit", { player: args.player, level: args.level, commitment: commitmentFor(args) }, player.signer,
   );
-  tx("Revealed; the contract replayed the run and moved the record", sent.txHash, sent);
+  return { ...sent, args };
 }
 
-async function commit(player, level, inputs) {
-  const salt = newSalt();
-  const run = { player: player.address, level: level.id };
-  const commitment = commitmentFor({ ...run, salt, inputs });
-  const sent = await hub.send("commit", { ...run, commitment }, player.signer);
-  tx("Committed a hash of a run", sent.txHash, sent);
-  await untilLedger(sent.ledger + 1);
-  return { salt };
-}
-
-/** The reveal is sent anyway, so that the refusal is on the ledger. */
-async function refusedOnChain(reason, player, level, inputs, what) {
-  const { salt } = await commit(player, level, inputs);
-  const args = { player: player.address, level: level.id, inputs, salt };
-  await assert.rejects(hub.simulate("reveal", args), new RegExp(reason));
+/**
+ * A client would stop here, because the simulation already fails. The reveal is
+ * sent anyway, so that the refusal is on the ledger for everyone to see.
+ */
+async function revealRefused(player, { args }, reason) {
+  await assert.rejects(hub.simulate("reveal", args), new RegExp(`${reason}|DeadlinePassed`));
   const key = xdr.ScVal.scvVec([
-    xdr.ScVal.scvSymbol("Commitment"), new Address(player.address).toScVal(),
-    new Address(level.id).toScVal(),
+    xdr.ScVal.scvSymbol("Commitment"), new Address(args.player).toScVal(), new Address(args.level).toScVal(),
   ]);
   const { txHash, code } = await sendRefused(hub, "reveal", args, player.signer, {
-    levels: [level.id],
+    levels: [args.level],
     reads: [ledgerKey.data(hub.id, key, "temporary")],
   });
   assert.equal(HUB_ERRORS[code], reason);
-  tx(`REJECTED ${what}: failed with ${reason} (#${code})`, txHash);
+  return txHash;
 }
 
-/** Refused in simulation, which is where a client normally finds out. */
-async function refusedLocally(reason, method, args) {
+async function refusedLocally(reason, method, args, text) {
   await assert.rejects(hub.simulate(method, args), new RegExp(reason));
-  note(`${method} was refused in simulation: ${reason}`);
+  note(`${text}: refused in simulation with ${reason}, nothing to send`);
 }
 
-async function propose({ wasmHash }, what) {
-  const sent = await hub.send("propose_engine", { wasm_hash: wasmHash }, admin.signer);
-  tx(`Proposed ${what}`, sent.txHash);
-  await untilLedger(sent.value.activate_after + 1);
+async function timelock({ activate_after }) {
+  const { sequence } = await server.getLatestLedger();
+  const left = activate_after + 1 - sequence;
+  if (left > 0) line(`The timelock ends in ${left} ledgers, about ${left * 5} seconds ...`);
+  await untilLedger(activate_after + 1);
 }
 
-async function expectVersion(version) {
-  for (const { id, name } of levels) {
-    assert.equal(await levelCaller(id).view("engine_version"), version, name);
+/** What the last replay inside a refused activation returned, next to the record. */
+function whatTheGateSaw(response) {
+  const answers = response.diagnosticEventsXdr
+    .map(({ event }) => event.body.v0)
+    .filter(({ topics }) => topics.map((topic) => scValToNative(topic)).join() === "fn_return,replay")
+    .map(({ data }) => scValToNative(data));
+  const seen = answers.at(-1);
+  const before = ticksOf(contested, contested.fast);
+  const now = seen.cleared
+    ? `clears in ${seen.ticks} ticks, but along a different path`
+    : seen.death
+      ? `ends in death after ${seen.ticks} ticks (${DEATHS[seen.death]})`
+      : `has not reached the goal when they run out`;
+  return `The gate replayed Ana's ${before}-tick record on it: the same buttons now give a run that ${now}`;
+}
+
+async function readBack(hash, expected) {
+  const response = await server.getTransaction(hash);
+  if (!expected) {
+    assert.equal(response.status, "SUCCESS");
+    return `succeeded in ledger ${response.ledger}`;
   }
-  note(`All ${levels.length} levels answer engine_version = ${version}`);
+  assert.equal(response.status, "FAILED");
+  assert.equal(HUB_ERRORS[failureOf(response).code], expected);
+  return `refused in ledger ${response.ledger}: ${expected}`;
 }
 
-async function settle(level, winner, who) {
-  const sent = await hub.send("settle", { level: level.id }, ben.signer);
-  assert.equal(sent.value, winner.address);
-  tx(`Settled "${level.name}": 100 XLM paid to ${who}`, sent.txHash, sent);
+/** The balance is this much, or at most `fees` less. */
+async function holds(address, amount, fees = FEES) {
+  const balance = address.startsWith("C")
+    ? await balanceOf(address)
+    : (await server.getAccountEntry(address)).balance;
+  const text = `${(Number(balance) / Number(XLM)).toFixed(2)} XLM`;
+  assert.ok(balance <= amount && balance >= amount - fees, `holds ${text}`);
+  return text;
 }
 
 function ticksOf(level, inputs) {
@@ -190,11 +273,11 @@ function ticksOf(level, inputs) {
 // --- reporting -----------------------------------------------------------
 
 function step(title) {
-  console.log(`\n${title}`);
+  console.log(`\n${++steps}. ${title}`);
   report.push("", `### ${title}`, "");
 }
-function line(text, link) {
-  console.log(`  ${text}${link ? `\n    ${link}` : ""}`);
+function line(text, url) {
+  console.log(`   ${text}${url ? `\n   ${url}` : ""}`);
 }
 function note(text) {
   line(text);
@@ -204,10 +287,12 @@ function contract(name, id) {
   line(`${name}: ${id}`);
   report.push(`- ${name}: ${link(id, explorer.contract(id))}`);
 }
-function tx(text, hash, sent) {
+/** `expected` is the hub error of a transaction that has to fail. */
+function tx(text, hash, sent, expected) {
   const cost = sent ? ` (${costOf(sent.response)})` : "";
   line(`${text}${cost}`, explorer.tx(hash));
   report.push(`- ${text}${cost}: ${link(hash, explorer.tx(hash))}`);
+  sentTransactions.push({ text: text.split(/[:;]/)[0], hash, expected });
 }
 /** Instructions really charged, and the whole fee. */
 function costOf(response) {

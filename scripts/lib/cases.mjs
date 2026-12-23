@@ -1,8 +1,8 @@
 // Deterministic random levels and input logs, plus hand-made ones, for the
 // parity check. The same seed always gives the same cases.
 import { BUTTON, STATUS, TILE, encodeLevel, levelFromArt } from "../../engine-web/engine.mjs";
-import { solve } from "../../tools/solver.mjs";
 import { LEVELS } from "../../levels/levels.mjs";
+import { SHIPPED } from "../../levels/shipped.mjs";
 
 /** mulberry32: returns a function giving integers in 0..n-1. */
 export function generator(seed) {
@@ -64,13 +64,27 @@ export function randomCases(count, { seed = 2026, small = false } = {}) {
   });
 }
 
-/** Every hand-made level with a run that clears it. */
-export function clearingCases(engine) {
-  return LEVELS.map(({ name, bytes }) => {
-    const inputs = solve(engine, bytes);
-    if (!inputs) throw new Error(`the solver found no run for ${name}`);
-    return { name, level: bytes, inputs };
-  });
+/** Runs that clear the small levels in levels/levels.mjs, found by tools/solver.mjs. */
+const SMALL_LEVEL_RUNS = {
+  "First Steps": "fa7a1efa7a1c1e1c1eda1efa9a",
+  "Star Hop": "362c1eba9e9abefa5abe5a7eda1eba",
+  "Saw Alley": "fa9a1eda1c1d4a180918befa1eba1eca",
+  "Spring Shaft": "fa3a7efa18191a38799d797d59181a5e181a181a181e1c7e3a3e92",
+  "Overhang": "fafafafa028e1a3e3a0efa0a",
+};
+
+/** Runs that clear: one for each small level, and three for each level of the game. */
+export function clearingCases() {
+  return [
+    ...LEVELS.map(({ name, bytes }) => ({
+      name, level: bytes, inputs: Uint8Array.from(Buffer.from(SMALL_LEVEL_RUNS[name], "hex")),
+    })),
+    ...SHIPPED.flatMap(({ name, level, opening, confident, best }) => [
+      { name: `${name}, opening`, level, inputs: opening },
+      { name: `${name}, confident`, level, inputs: confident },
+      { name: `${name}, best`, level, inputs: best },
+    ]),
+  ];
 }
 
 /**

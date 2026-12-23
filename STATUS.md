@@ -6,17 +6,18 @@ Last updated 2026-12-23. "Verified" means the command was run and passed.
 |---|---|---|
 | Engine, `engine/` | done | `cargo test -p run-it-back-engine`: 37 mechanics tests, 6 property tests, 1 doc test |
 | Browser build and wrapper, `engine-web/` | done | `npm test` |
-| A second implementation, written from SPEC.md alone | agrees on all 68 vectors and 4,000 random runs | `npm test` |
-| Native = Wasm | 1,008 of 1,008 cases identical | `node scripts/parity.mjs` |
-| Native = contract Wasm in the test host | done, 68 vectors | `cargo test -p run-it-back-level` |
-| Wasm = deployed contract | 38 cases simulated, 3 real transactions, one of them 3,600 ticks | `node scripts/parity.mjs --testnet` |
+| A second implementation, written from SPEC.md alone | agrees on all 92 vectors and 4,000 random runs | `npm test` |
+| Native = Wasm | 1,032 of 1,032 cases identical | `node scripts/parity.mjs` |
+| Native = contract Wasm in the test host | done, 92 vectors | `cargo test -p run-it-back-level` |
+| Wasm = deployed contract | 62 cases simulated, 3 real transactions, one of them 3,600 ticks | `node scripts/parity.mjs --testnet` |
 | Level and hub contracts | done | `cargo test -p run-it-back-hub`: 41 tests |
 | Upgrading a full hub, worst mix, on testnet | 30 levels in one transaction, 205.0M of 400M instructions | `node scripts/fill-hub.mjs` |
 | Upgrading a full hub, three mixes, test host | 199.4M at worst, inside every network limit | `cargo test -p run-it-back-hub --test gate_cost -- --nocapture` |
-| Whole story on testnet, CAP-85 upgrade included | done | `node scripts/demo-live.mjs` |
+| Whole story on testnet, CAP-85 upgrade included | done, from a clean clone | `npm run demo` |
+| Every id and transaction in EVIDENCE.md, and the standing hub with its eight levels | done | `npm run verify` |
 | Wasm files match the source | on one machine (Apple silicon, macOS) | `scripts/build.sh --check` |
-| Browser build in Chromium | all 67 vectors identical | by hand: served the folder, replayed `tests/vectors.txt` with `engine.mjs` |
-| Browser game, `web/` | in progress | `npm run test:web` |
+| Browser build in Chromium | the 67 vectors of the first version identical | by hand: served the folder, replayed `tests/vectors.txt` with `engine.mjs` |
+| Browser game, `web/` | done, see [web/STATUS.md](web/STATUS.md) | `npm run test:web` |
 
 Everything above that needs no network account runs with `scripts/check.sh`, which also
 checks formatting, Clippy with warnings as errors, and that no secret key is tracked.

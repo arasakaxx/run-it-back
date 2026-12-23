@@ -13,11 +13,14 @@
 import assert from "node:assert/strict";
 import { loadEngine } from "../engine-web/engine.mjs";
 import { heaviestCases } from "./lib/cases.mjs";
+import { guard } from "./lib/cli.mjs";
 import { link, saveEvidence } from "./lib/evidence.mjs";
 import {
   MAX_OPEN_LEVELS, XLM, accounts, balanceOf, createHub, explorer, hubCaller, levelCaller,
   metricsOf, untilLedger, upload,
 } from "./lib/testnet.mjs";
+
+guard({ minutes: 20 });
 
 const TIMELOCK = 12;
 const DAY = 17_280;

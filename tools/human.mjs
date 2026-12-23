@@ -16,10 +16,10 @@
 // with random timing errors. That gives a success rate, a measure of difficulty.
 //
 // None of this is a person. It is a yardstick for comparing levels.
-import { pathToFileURL } from "node:url";
 import { BUTTON, decodeInputs, encodeInputs, loadEngine } from "../engine-web/engine.mjs";
 import { MOVES, planner } from "./lib/field.mjs";
 import { STATUS, hazardCycle, random, read } from "./lib/snapshot.mjs";
+import { isMain } from "./lib/main.mjs";
 
 const { JUMP } = BUTTON;
 const HOLD = 4; // ticks per search step; margins must be smaller
@@ -323,7 +323,7 @@ export function playAttempts(engine, level, masks, { spreadTicks, attempts = 300
   return { rate: times.length / attempts, times, deaths };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (isMain(import.meta.url)) {
   const { SHIPPED } = await import("../levels/shipped.mjs");
   const engine = await loadEngine();
   for (const { name, level, opening } of SHIPPED.filter((l) => !process.argv[2] || l.name === process.argv[2])) {

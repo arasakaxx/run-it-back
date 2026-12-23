@@ -37,7 +37,7 @@ pub const AIR_TURN: i32 = 96;
 /// Air deceleration with no direction held.
 pub const AIR_FRICTION: i32 = 24;
 
-/// Launch speed of a jump. Held to the top it rises about 3.3 tiles.
+/// Launch speed of a jump. Held to the top it rises 3.14 tiles.
 pub const JUMP_SPEED: i32 = 1_312;
 /// Launch speed of a spring. Not affected by releasing jump.
 pub const SPRING_SPEED: i32 = 2_048;

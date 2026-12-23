@@ -2,16 +2,14 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import {
   Address, Asset, BASE_FEE, Keypair, Networks, Operation, SorobanDataBuilder, TransactionBuilder, contract,
-  hash, rpc, scValToNative, xdr,
+  hash, scValToNative, xdr,
 } from "@stellar/stellar-sdk";
 import { ContractCaller, TESTNET, readSpec, submit } from "../../client/hub.mjs";
+import { RPC_URLS, fund, server, sleep } from "./network.mjs";
 import { pathOf, readWasm } from "./paths.mjs";
 
-export const network = {
-  rpcUrl: process.env.STELLAR_RPC_URL ?? TESTNET.rpcUrl,
-  passphrase: TESTNET.passphrase,
-};
-export const server = new rpc.Server(network.rpcUrl);
+export { server };
+export const network = { rpcUrl: RPC_URLS[0], passphrase: TESTNET.passphrase };
 /** The contract of the native asset: pots are in testnet XLM. */
 export const XLM_CONTRACT = Asset.native().contractId(Networks.TESTNET);
 export const XLM = 10_000_000n;
@@ -58,9 +56,7 @@ export async function accounts(roles, file) {
     writeFileSync(path, JSON.stringify(all, null, 2));
     chmodSync(path, 0o600);
   }
-  for (const [i, key] of keys.entries()) {
-    if (!saved[roles[i]]) await server.fundAddress(key.publicKey());
-  }
+  await Promise.all(keys.map((key, i) => saved[roles[i]] || fund(key.publicKey())));
   return Object.fromEntries(roles.map((role, i) => [role, key(keys[i])]));
 
   function key(keypair) {
@@ -111,7 +107,7 @@ export async function untilLedger(target) {
   for (;;) {
     const { sequence } = await server.getLatestLedger();
     if (sequence >= target) return sequence;
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await sleep(1000);
   }
 }
 
@@ -183,7 +179,7 @@ export async function sendRefused(hub, method, args, signer, { levels, reads = [
     // Any other failure is the wrong one, such as an entry that is missing
     // from the hand-made footprint.
     if (!error.code || error.stale) throw error;
-    return { txHash: error.txHash, code: error.code };
+    return { txHash: error.txHash, code: error.code, response: error.response };
   }
   throw new Error(`${method} was expected to fail but succeeded`);
 }

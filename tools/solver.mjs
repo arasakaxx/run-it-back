@@ -17,10 +17,10 @@
 //
 // The result is a good run, not a proof: "near-optimal" in the reports means
 // "the best this tool found".
-import { pathToFileURL } from "node:url";
 import { decodeLevel, encodeInputs, loadEngine } from "../engine-web/engine.mjs";
 import { MOVES, planner } from "./lib/field.mjs";
 import { STATUS, hazardCycle, read } from "./lib/snapshot.mjs";
+import { isMain } from "./lib/main.mjs";
 
 const PER_TILE = 24;
 
@@ -160,7 +160,7 @@ function* edits(run, at, size) {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (isMain(import.meta.url)) {
   const { LEVELS } = await import("../levels/levels.mjs");
   const shipped = await import("../levels/shipped.mjs").then(
     ({ SHIPPED }) => SHIPPED.map(({ name, level }) => ({ name, bytes: level })), () => []);

@@ -9,61 +9,56 @@ stop working.
 ## The whole story on a hub of its own
 
 <!-- begin demo -->
-Written by `node scripts/demo-live.mjs --save` on 2026-12-23.
+Written by `npm run demo -- --save` on 2026-12-23.
 
-### Fresh accounts, contracts uploaded, hub created
+### Five new accounts from friendbot, 10,000 test XLM each
 
-- Hub: [`CAWODZHNSORX2J4KVYCG6ZAMMFSRTWBXNY44QVULRE5SEVUZYYEXFCRV`](https://stellar.expert/explorer/testnet/contract/CAWODZHNSORX2J4KVYCG6ZAMMFSRTWBXNY44QVULRE5SEVUZYYEXFCRV)
-- Hub created: [`6df712b7af78dd8eb8e5084d20dafa53441df64ba45a5784e4366b7a404f163d`](https://stellar.expert/explorer/testnet/tx/6df712b7af78dd8eb8e5084d20dafa53441df64ba45a5784e4366b7a404f163d)
 
-### Four levels published, each with a pot of 100 XLM
+### A new hub and engine, from the Wasm files in this repository
 
-- First Steps: [`CBQTZ4QB42XDLQ5BFGG6LY4PI7MBOZMPK4QCDJDZ2TSLBMZ3WD26LUBH`](https://stellar.expert/explorer/testnet/contract/CBQTZ4QB42XDLQ5BFGG6LY4PI7MBOZMPK4QCDJDZ2TSLBMZ3WD26LUBH)
-- Published "First Steps"; the contract replayed its creator's clear (3.5M instructions, 0.1893 XLM fee): [`53303645c5f94f420f695cb5d4fca994800eb0aaeab7517f50028a9927a91835`](https://stellar.expert/explorer/testnet/tx/53303645c5f94f420f695cb5d4fca994800eb0aaeab7517f50028a9927a91835)
-- Star Hop: [`CA4J2MN4J3G4L5FYSD3YKRWLBUO6O3FI6SP45NR3TR3Q4YI2GYFG7JDW`](https://stellar.expert/explorer/testnet/contract/CA4J2MN4J3G4L5FYSD3YKRWLBUO6O3FI6SP45NR3TR3Q4YI2GYFG7JDW)
-- Published "Star Hop"; the contract replayed its creator's clear (4.0M instructions, 0.1771 XLM fee): [`e272305e249940cc7a1d247d41e7c4859b34dc439469e6618710e2cf011b942f`](https://stellar.expert/explorer/testnet/tx/e272305e249940cc7a1d247d41e7c4859b34dc439469e6618710e2cf011b942f)
-- Saw Alley: [`CDAD7MVZPAVBQQ5OHRSSCC56LA5JNSAZM7YLYNNTYSXWDXMECKZABNI7`](https://stellar.expert/explorer/testnet/contract/CDAD7MVZPAVBQQ5OHRSSCC56LA5JNSAZM7YLYNNTYSXWDXMECKZABNI7)
-- Published "Saw Alley"; the contract replayed its creator's clear (3.8M instructions, 0.1623 XLM fee): [`2e640d0e4778cd731b81dcf669ae7bde369ea09cb86ceb729e752278e365caec`](https://stellar.expert/explorer/testnet/tx/2e640d0e4778cd731b81dcf669ae7bde369ea09cb86ceb729e752278e365caec)
-- Spring Shaft: [`CCQKFK64N6LVUO3DSGQBCXW3I44V6RM2GEW3PVKDEOCFBVTDB7BMI4IK`](https://stellar.expert/explorer/testnet/contract/CCQKFK64N6LVUO3DSGQBCXW3I44V6RM2GEW3PVKDEOCFBVTDB7BMI4IK)
-- Published "Spring Shaft"; the contract replayed its creator's clear (4.1M instructions, 0.1641 XLM fee): [`c60dda8202c4575427573a31daab017f5f1523aa7bd6cb9f9031880ccb87ab89`](https://stellar.expert/explorer/testnet/tx/c60dda8202c4575427573a31daab017f5f1523aa7bd6cb9f9031880ccb87ab89)
-- The hub holds 400 XLM.
+- Hub: [`CCSZS7BEDEISF55MSUOU7FCZONKAIAAGOOUHFS2LNO22IXUSL7VUBHRF`](https://stellar.expert/explorer/testnet/contract/CCSZS7BEDEISF55MSUOU7FCZONKAIAAGOOUHFS2LNO22IXUSL7VUBHRF)
+- Hub created: [`5491efe22260372c46d15e6fa390f79b13243660a61fc7b717b4bb941ea16b79`](https://stellar.expert/explorer/testnet/tx/5491efe22260372c46d15e6fa390f79b13243660a61fc7b717b4bb941ea16b79)
 
-### A level nobody has cleared cannot be published
+### The creator publishes two levels by clearing them, with 100 XLM on each
 
-- create_level was refused in simulation: NotCleared.
+- First Lantern: [`CAY22VUNTJAC7M77QGQSCD5CM4IRJASH7ILL4WOEENZOGEPLXZDH522C`](https://stellar.expert/explorer/testnet/contract/CAY22VUNTJAC7M77QGQSCD5CM4IRJASH7ILL4WOEENZOGEPLXZDH522C)
+- Published "First Lantern"; the contract replayed its creator's clear of 626 ticks (5.8M instructions, 0.2803 XLM fee): [`5744d1b629bc19a53875c36a0e0d8a28341a732f5315d16dc8690c054e9fe3c7`](https://stellar.expert/explorer/testnet/tx/5744d1b629bc19a53875c36a0e0d8a28341a732f5315d16dc8690c054e9fe3c7)
+- Thorns in the Tea Rows: [`CB4OD2OQHUE6BL7MIGJYED26GIHILBDZI4NIXUFOB4USWTTROAC7XCZ5`](https://stellar.expert/explorer/testnet/contract/CB4OD2OQHUE6BL7MIGJYED26GIHILBDZI4NIXUFOB4USWTTROAC7XCZ5)
+- Published "Thorns in the Tea Rows"; the contract replayed its creator's clear of 714 ticks (6.3M instructions, 0.2781 XLM fee): [`542451abb2028f9bad1c68460f75124894c1777af96fd8d6b9fc5e2baab5132b`](https://stellar.expert/explorer/testnet/tx/542451abb2028f9bad1c68460f75124894c1777af96fd8d6b9fc5e2baab5132b)
+- A level its creator has not cleared cannot be published: refused in simulation with NotCleared, nothing to send.
 
-### Ana beats the creator: commit, then reveal
+### Ben hands in a copy of the creator's run
 
-- Committed a hash of a run (0.8M instructions, 0.0006 XLM fee): [`e110e10b43c4e4e0669ecd72c22a3e4b84a146cb673ad54cc44cb4afd066d364`](https://stellar.expert/explorer/testnet/tx/e110e10b43c4e4e0669ecd72c22a3e4b84a146cb673ad54cc44cb4afd066d364)
-- Revealed; the contract replayed the run and moved the record (2.5M instructions, 0.0009 XLM fee): [`3ae72c130b2969a89e2aee0a631c9861590f3e600f7040176ba1dc981ae0c0c7`](https://stellar.expert/explorer/testnet/tx/3ae72c130b2969a89e2aee0a631c9861590f3e600f7040176ba1dc981ae0c0c7)
-- Ana holds the record: 200 ticks, creator's time was 230.
+- Committed a hash of a run (0.8M instructions, 0.0006 XLM fee): [`65a94c2529f7d066d1b4c3ea66305b48b3fa8a23b57f3fe39e82387bc9878920`](https://stellar.expert/explorer/testnet/tx/65a94c2529f7d066d1b4c3ea66305b48b3fa8a23b57f3fe39e82387bc9878920)
+- REJECTED a copy, committed after the original: failed with NotFaster (#13): [`241904b0257d866da8fb67bfa2a6d3833c722081e8e6414b46f46ccf6f43d533`](https://stellar.expert/explorer/testnet/tx/241904b0257d866da8fb67bfa2a6d3833c722081e8e6414b46f46ccf6f43d533)
 
-### Ben copies Ana's published run, then forges one
+### Cleo hands in a run that stops one input short of the goal
 
-- Committed a hash of a run (0.8M instructions, 0.0006 XLM fee): [`3ad92cdb72f715c07c98b1bf71f09a7cf8081cfb391f6e30002d89ab7170dc3e`](https://stellar.expert/explorer/testnet/tx/3ad92cdb72f715c07c98b1bf71f09a7cf8081cfb391f6e30002d89ab7170dc3e)
-- REJECTED a copy of Ana's run, committed later: failed with NotFaster (#13): [`9f8ed5d5cadeae585c096762c5a1d1b7141157e1ffb00edd8c819c9685ee0b99`](https://stellar.expert/explorer/testnet/tx/9f8ed5d5cadeae585c096762c5a1d1b7141157e1ffb00edd8c819c9685ee0b99)
-- Committed a hash of a run (0.8M instructions, 0.0005 XLM fee): [`45625e472f1a1e4efce904564ec77c50647252ad4798f4f35f43246cac4ac134`](https://stellar.expert/explorer/testnet/tx/45625e472f1a1e4efce904564ec77c50647252ad4798f4f35f43246cac4ac134)
-- REJECTED a run that stops short of the goal: failed with NotCleared (#5): [`149c1c2096574a5498aa74208844fe887558f8a9764e54103dc5830ec2a5a0bd`](https://stellar.expert/explorer/testnet/tx/149c1c2096574a5498aa74208844fe887558f8a9764e54103dc5830ec2a5a0bd)
+- Committed a hash of a run (0.8M instructions, 0.0006 XLM fee): [`b4eca2275effedd0421f931913846ad20b8ddb238a303e5e33669ba4241e833a`](https://stellar.expert/explorer/testnet/tx/b4eca2275effedd0421f931913846ad20b8ddb238a303e5e33669ba4241e833a)
+- REJECTED a run that does not clear: failed with NotCleared (#5): [`b54d582d5dcedcbe6713785d1f8526c15f7efae8e94615b56aefc5064f3f22c6`](https://stellar.expert/explorer/testnet/tx/b54d582d5dcedcbe6713785d1f8526c15f7efae8e94615b56aefc5064f3f22c6)
 
-### An engine with different physics is proposed, and the gate refuses it
+### Ana really is faster: she commits, then reveals
 
-- Proposed the bad engine: [`97329ee3b0b53d8b74694e6b5aef3c3ac7a3e7c28203aa941c13a55fce36dda2`](https://stellar.expert/explorer/testnet/tx/97329ee3b0b53d8b74694e6b5aef3c3ac7a3e7c28203aa941c13a55fce36dda2)
-- REJECTED activation of the bad engine: failed with EngineBreaksRecord (#18): [`339ac73ebc7c0543f52e67dbcf4f2446f50992af1dd4a680f6696da14122f55a`](https://stellar.expert/explorer/testnet/tx/339ac73ebc7c0543f52e67dbcf4f2446f50992af1dd4a680f6696da14122f55a)
-- All 4 levels answer engine_version = 1.
+- Committed a hash of a run (0.8M instructions, 0.0006 XLM fee): [`3e2844d30913f41d96fc382777fc2b081bd7a92358e28a27ac4e85e21df32bdf`](https://stellar.expert/explorer/testnet/tx/3e2844d30913f41d96fc382777fc2b081bd7a92358e28a27ac4e85e21df32bdf)
+- Revealed; the contract replayed the run and moved the record (4.1M instructions, 0.0010 XLM fee): [`bd43f3e58e0085c65bfef66bfac91792813c3f3ba92a7e99e9bb61e8f5762264`](https://stellar.expert/explorer/testnet/tx/bd43f3e58e0085c65bfef66bfac91792813c3f3ba92a7e99e9bb61e8f5762264)
+- The record went from 626 to 515 ticks (60 per second).
 
-### An engine with identical behaviour is accepted: one transaction, every level
+### Somebody proposes an engine with different gravity, and the gate refuses it
 
-- Proposed engine version 2: [`b5041572aea5326fdfd1d44c0d869b258583ea11366cd9bc342c5569e533333f`](https://stellar.expert/explorer/testnet/tx/b5041572aea5326fdfd1d44c0d869b258583ea11366cd9bc342c5569e533333f)
-- ACCEPTED activation: four records replayed on the new engine, then all levels switched (9.9M instructions, 0.0010 XLM fee): [`fc99d25e3dcba30465105b56452199945545b7560c46cae3efb6ea193f4efbef`](https://stellar.expert/explorer/testnet/tx/fc99d25e3dcba30465105b56452199945545b7560c46cae3efb6ea193f4efbef)
-- All 4 levels answer engine_version = 2.
-- Every standing record still verifies, and the hub still holds 400 XLM.
+- Proposed the bad engine: [`0401f5c3ab1a426b78be9dd8833413c40f367072577591b3a7c0a51071ca97c7`](https://stellar.expert/explorer/testnet/tx/0401f5c3ab1a426b78be9dd8833413c40f367072577591b3a7c0a51071ca97c7)
+- REJECTED activation of the bad engine: failed with EngineBreaksRecord (#18): [`c1026c281a75bdb03f562dbf245a5c1318fbd16e48c99ee6bbebe00b9ed06acd`](https://stellar.expert/explorer/testnet/tx/c1026c281a75bdb03f562dbf245a5c1318fbd16e48c99ee6bbebe00b9ed06acd)
+- The gate replayed Ana's 515-tick record on it: the same buttons now give a run that has not reached the goal when they run out.
 
-### After the deadline anyone can settle
+### An engine with the same behaviour is accepted, and every level moves in one transaction
 
-- Waiting for ledger 6397532.
-- Settled "First Steps": 100 XLM paid to Ana, the record holder (1.2M instructions, 0.0011 XLM fee): [`d2521b05b4c9838e81b3b1d1f3351c36b5e3fd50a4166dbe5a9279cc70331a08`](https://stellar.expert/explorer/testnet/tx/d2521b05b4c9838e81b3b1d1f3351c36b5e3fd50a4166dbe5a9279cc70331a08)
-- Settled "Star Hop": 100 XLM paid to the creator, whom nobody beat (1.2M instructions, 0.0011 XLM fee): [`d70a37f0c9584f49bcb2f614e30106a2e8638cbc83c719d99445a7874cf6e63d`](https://stellar.expert/explorer/testnet/tx/d70a37f0c9584f49bcb2f614e30106a2e8638cbc83c719d99445a7874cf6e63d)
-- settle was refused in simulation: AlreadySettled.
+- Proposed engine version 2: [`859a6964d7d8bdaa31f788fc6be62b1d5a8adfc26924ca88e66384008b3cc48a`](https://stellar.expert/explorer/testnet/tx/859a6964d7d8bdaa31f788fc6be62b1d5a8adfc26924ca88e66384008b3cc48a)
+- ACCEPTED activation: 2 records replayed on the new engine, then all levels switched (8.7M instructions, 0.0009 XLM fee): [`b9ad72fa0484bd944f9271574176c0caa0519a80eed2fe7e3d9e0ae4163c4727`](https://stellar.expert/explorer/testnet/tx/b9ad72fa0484bd944f9271574176c0caa0519a80eed2fe7e3d9e0ae4163c4727)
+
+### The deadlines have passed, and anyone can have the pots paid out
+
+- Settled "First Lantern": 100 XLM paid to Ana, the record holder (1.2M instructions, 0.0011 XLM fee): [`07526ec856629b66d34b93cf0c9bd1dbfb5d0eecdfc2ae4023079d30cb488033`](https://stellar.expert/explorer/testnet/tx/07526ec856629b66d34b93cf0c9bd1dbfb5d0eecdfc2ae4023079d30cb488033)
+- Settled "Thorns in the Tea Rows": 100 XLM paid back to the creator, whom nobody beat (1.2M instructions, 0.0011 XLM fee): [`7a5f220b38d7423169d5ca80f954cc4f61e520205c1b0bd448e6d9f2d20439bb`](https://stellar.expert/explorer/testnet/tx/7a5f220b38d7423169d5ca80f954cc4f61e520205c1b0bd448e6d9f2d20439bb)
+- A pot cannot be paid twice: refused in simulation with AlreadySettled, nothing to send.
 <!-- end demo -->
 
 ## Upgrading a full hub
@@ -80,14 +75,17 @@ Written by `node scripts/fill-hub.mjs --save` on 2026-12-23.
 ## The standing deployment
 
 <!-- begin deployment -->
-Written by `node scripts/deploy.mjs` on 2026-12-23.
+Written by `npm run deploy` on 2026-12-23.
 
-- Hub: [`CAL2JZO53K2A63B3ZXRJJOK3T5BA6ISQXA23BJ5A6AEWAU52QWQIHIG6`](https://stellar.expert/explorer/testnet/contract/CAL2JZO53K2A63B3ZXRJJOK3T5BA6ISQXA23BJ5A6AEWAU52QWQIHIG6), created in [`8b008718b2ef17f5d7ad7cc697fb1bc063e61caee944c3913465721314fddeb4`](https://stellar.expert/explorer/testnet/tx/8b008718b2ef17f5d7ad7cc697fb1bc063e61caee944c3913465721314fddeb4)
-- First Steps: [`CDNYSZVKRTHZTZO4DZXNYAH4OS52QZGGLTA37ODUXDKAO2UMWBSFNVGH`](https://stellar.expert/explorer/testnet/contract/CDNYSZVKRTHZTZO4DZXNYAH4OS52QZGGLTA37ODUXDKAO2UMWBSFNVGH), published in [`4303f9309fca9b80cef19783ce8738ad522f7cabf61ab92bdcca4aa74e9eb302`](https://stellar.expert/explorer/testnet/tx/4303f9309fca9b80cef19783ce8738ad522f7cabf61ab92bdcca4aa74e9eb302)
-- Star Hop: [`CAK7TRJ67GBFJ23PRZMLXFQSTBK6KCCABZWTDO6WOLMFM6XES3JEXKSL`](https://stellar.expert/explorer/testnet/contract/CAK7TRJ67GBFJ23PRZMLXFQSTBK6KCCABZWTDO6WOLMFM6XES3JEXKSL), published in [`898315bfee3eee40e75ebecd142fe52a33754ecc355abc79598cc2accefb5afb`](https://stellar.expert/explorer/testnet/tx/898315bfee3eee40e75ebecd142fe52a33754ecc355abc79598cc2accefb5afb)
-- Saw Alley: [`CBRT7PLIWRAEYMEGGJX3I2JGADGFQCCK4M7HH5U226K5Y22APC2OUMZY`](https://stellar.expert/explorer/testnet/contract/CBRT7PLIWRAEYMEGGJX3I2JGADGFQCCK4M7HH5U226K5Y22APC2OUMZY), published in [`908f300ec2fb344682ecbd066c2fcb1e09880556ae323e5aa50be9bccc4d052d`](https://stellar.expert/explorer/testnet/tx/908f300ec2fb344682ecbd066c2fcb1e09880556ae323e5aa50be9bccc4d052d)
-- Spring Shaft: [`CCPKL2H3H4HC4N3XRPWRP34WGBZXP6FDCRYCJGCTAGYEUXOK5M6HQP4H`](https://stellar.expert/explorer/testnet/contract/CCPKL2H3H4HC4N3XRPWRP34WGBZXP6FDCRYCJGCTAGYEUXOK5M6HQP4H), published in [`26df12713d4a823c7c11537a76d404e53447c1739fbdae71bff2d3f96147c1d8`](https://stellar.expert/explorer/testnet/tx/26df12713d4a823c7c11537a76d404e53447c1739fbdae71bff2d3f96147c1d8)
-- Overhang: [`CBPN6YWNP3VT6PFKTV5R32NOD5TB35LB6UJTGVMXGD6XU2ZD2YF5ZIWF`](https://stellar.expert/explorer/testnet/contract/CBPN6YWNP3VT6PFKTV5R32NOD5TB35LB6UJTGVMXGD6XU2ZD2YF5ZIWF), published in [`680f7f5f98ea9ae2893a9c9561e87dace7a0ada9918f76b63d06cbc069fdb424`](https://stellar.expert/explorer/testnet/tx/680f7f5f98ea9ae2893a9c9561e87dace7a0ada9918f76b63d06cbc069fdb424)
+- Hub: [`CCHFFG5VMF6WUD54DR7RBFQ76CXENTXVHBSPHK6GAFFJR5PMG6XJKPWE`](https://stellar.expert/explorer/testnet/contract/CCHFFG5VMF6WUD54DR7RBFQ76CXENTXVHBSPHK6GAFFJR5PMG6XJKPWE), created in [`c7f7971c07d2740fd865b8d35319eb098789c2243d177257c4fddcea81a15a05`](https://stellar.expert/explorer/testnet/tx/c7f7971c07d2740fd865b8d35319eb098789c2243d177257c4fddcea81a15a05)
+- First Lantern: [`CB74MY5U4BXNWZKOGDGHMTDK6KB4CJYIGQZHPQZAAB4OFQASEQICXCAU`](https://stellar.expert/explorer/testnet/contract/CB74MY5U4BXNWZKOGDGHMTDK6KB4CJYIGQZHPQZAAB4OFQASEQICXCAU), published in [`f416c3bfd963673a27b1de07a0a13bc1e00c9dd8cbe81b70eb013647f80fbbf3`](https://stellar.expert/explorer/testnet/tx/f416c3bfd963673a27b1de07a0a13bc1e00c9dd8cbe81b70eb013647f80fbbf3)
+- Thorns in the Tea Rows: [`CABO2APZKDTM7PQFREKOBDYD5MJTTGIK7VN7SDPTIVZO6ZHP4HPL4HZQ`](https://stellar.expert/explorer/testnet/contract/CABO2APZKDTM7PQFREKOBDYD5MJTTGIK7VN7SDPTIVZO6ZHP4HPL4HZQ), published in [`1ef797ec40f6ee2b732bda9a82dd716f649b49ab4ef1f6024bb363ccbf0eb9d6`](https://stellar.expert/explorer/testnet/tx/1ef797ec40f6ee2b732bda9a82dd716f649b49ab4ef1f6024bb363ccbf0eb9d6)
+- Water Tower Row: [`CDWZADESKN4YGWTBVYEU6CJ32VXMGNEQR4JY4URZXJVODJRLVXD2YQWH`](https://stellar.expert/explorer/testnet/contract/CDWZADESKN4YGWTBVYEU6CJ32VXMGNEQR4JY4URZXJVODJRLVXD2YQWH), published in [`080b5c012deea940fdde29fa6543493c8248ad3caff2973dd9947b952db53a6e`](https://stellar.expert/explorer/testnet/tx/080b5c012deea940fdde29fa6543493c8248ad3caff2973dd9947b952db53a6e)
+- Firefly Errand: [`CC7TUJCP5TDX6NF5DY4EFE2WK4UMLM6JHUGGBO2Q6LKWIZSZDJW6YFZX`](https://stellar.expert/explorer/testnet/contract/CC7TUJCP5TDX6NF5DY4EFE2WK4UMLM6JHUGGBO2Q6LKWIZSZDJW6YFZX), published in [`19aabe2f5247bc60c5b4c4c7380634747177128fc85df5b9e3b2f4f1a510a228`](https://stellar.expert/explorer/testnet/tx/19aabe2f5247bc60c5b4c4c7380634747177128fc85df5b9e3b2f4f1a510a228)
+- Cable Car at Midnight: [`CC3XM4Z652VF7Y5MLGO6EOD37ENF6DRCCC6IEOZ42IOUYED3PSNU4JCZ`](https://stellar.expert/explorer/testnet/contract/CC3XM4Z652VF7Y5MLGO6EOD37ENF6DRCCC6IEOZ42IOUYED3PSNU4JCZ), published in [`91a868faad8a1f43e5f519bb6af91c90a3ec59e22c5b5ee8f64b6e9cd5eacb2c`](https://stellar.expert/explorer/testnet/tx/91a868faad8a1f43e5f519bb6af91c90a3ec59e22c5b5ee8f64b6e9cd5eacb2c)
+- Tin Roof Shortcut: [`CB4HJJRRBFWWF725V46A2ORJNMPRKP6OQSSY56MNSUNNAATYZGK3ZOJL`](https://stellar.expert/explorer/testnet/contract/CB4HJJRRBFWWF725V46A2ORJNMPRKP6OQSSY56MNSUNNAATYZGK3ZOJL), published in [`715102f56213fa724658049be4cdea5386468b8a5581449be53ec9b6d00b78b5`](https://stellar.expert/explorer/testnet/tx/715102f56213fa724658049be4cdea5386468b8a5581449be53ec9b6d00b78b5)
+- Night Market Alley: [`CDQX2QLL7DLILNUGFWMZES6SZ7O4XCFRFNLBEAKMPFGN6FYBPWNTKLBP`](https://stellar.expert/explorer/testnet/contract/CDQX2QLL7DLILNUGFWMZES6SZ7O4XCFRFNLBEAKMPFGN6FYBPWNTKLBP), published in [`f41f6709942500e8c17ed4e89708d11a3bd871a54ce26e7eb2c0731ab513ebf0`](https://stellar.expert/explorer/testnet/tx/f41f6709942500e8c17ed4e89708d11a3bd871a54ce26e7eb2c0731ab513ebf0)
+- One Breath to the Peak: [`CDI25NLBIM5ZBJ6DIRVYNG726LDNCV6NHMGFMX4MJ35OUWCEHW4MJI2M`](https://stellar.expert/explorer/testnet/contract/CDI25NLBIM5ZBJ6DIRVYNG726LDNCV6NHMGFMX4MJ35OUWCEHW4MJI2M), published in [`0cf3c576affb3943fa2c3a4dc34fde08ffa472bcbf432c69824e5499c93a6e5f`](https://stellar.expert/explorer/testnet/tx/0cf3c576affb3943fa2c3a4dc34fde08ffa472bcbf432c69824e5499c93a6e5f)
 <!-- end deployment -->
 
 ## The same engine everywhere
@@ -95,9 +93,9 @@ Written by `node scripts/deploy.mjs` on 2026-12-23.
 <!-- begin parity -->
 Written by `node scripts/parity.mjs --testnet` on 2026-12-23.
 
-- Native Rust and Wasm in Node agree on 1008 cases.
-- The deployed contract agrees on 38 of them, simulated by the RPC server.
-- Transaction: First Steps, 200 ticks, 1.42M instructions charged: [`93c671e64ec3405af9fd919e85f65cba788df73460ef3a25da1bbdc3a03058bd`](https://stellar.expert/explorer/testnet/tx/93c671e64ec3405af9fd919e85f65cba788df73460ef3a25da1bbdc3a03058bd)
-- Transaction: Star Hop, 257 ticks, 1.76M instructions charged: [`e36dc6d758c49bd29f05d71ff9ca31312afaaf1c9bebf2d53c70063bb96c6498`](https://stellar.expert/explorer/testnet/tx/e36dc6d758c49bd29f05d71ff9ca31312afaaf1c9bebf2d53c70063bb96c6498)
-- Transaction: heaviest 3600, 3600 ticks, 30.65M instructions charged: [`ef1da9e02e6f84cf07e60ae58fe7515565c7009c2ea40ee5ef9b2082a9e78292`](https://stellar.expert/explorer/testnet/tx/ef1da9e02e6f84cf07e60ae58fe7515565c7009c2ea40ee5ef9b2082a9e78292)
+- Native Rust and Wasm in Node agree on 1032 cases.
+- The deployed contract agrees on 62 of them, simulated by the RPC server.
+- Transaction: First Lantern, best, 515 ticks, 3.04M instructions charged: [`2230498c3f7fb069d4865323e7dae1bb73900e811895c7831651f6d201992d52`](https://stellar.expert/explorer/testnet/tx/2230498c3f7fb069d4865323e7dae1bb73900e811895c7831651f6d201992d52)
+- Transaction: One Breath to the Peak, best, 456 ticks, 3.27M instructions charged: [`3f10892cfbbd0f7f571146ee258a84b5a23891dc727b000cba543471cf9c56dc`](https://stellar.expert/explorer/testnet/tx/3f10892cfbbd0f7f571146ee258a84b5a23891dc727b000cba543471cf9c56dc)
+- Transaction: heaviest 3600, 3600 ticks, 30.67M instructions charged: [`adcf74f1ba0d185e7a5b1f0bfcd90b2a90f9bd654c87a9ec36e74c2852ab275f`](https://stellar.expert/explorer/testnet/tx/adcf74f1ba0d185e7a5b1f0bfcd90b2a90f9bd654c87a9ec36e74c2852ab275f)
 <!-- end parity -->

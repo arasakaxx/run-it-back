@@ -8,10 +8,10 @@
 // where they are at tick 0, with their path and turning points.
 import { crc32, deflateSync } from "node:zlib";
 import { writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { BUTTON, decodeInputs, decodeLevel, loadEngine } from "../engine-web/engine.mjs";
 import { TILE } from "./lib/snapshot.mjs";
 import { changes, record } from "./human.mjs";
+import { isMain } from "./lib/main.mjs";
 
 const PX = 16;
 const DIGITS = { // 3 by 5 pixels, row by row
@@ -143,7 +143,7 @@ export function render(engine, level, runs = [], { above = 1 } = {}) {
   return canvas.png();
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (isMain(import.meta.url)) {
   const { SHIPPED } = await import("../levels/shipped.mjs");
   const [name, file] = process.argv.slice(2);
   const level = SHIPPED.find((l) => l.name === name);
