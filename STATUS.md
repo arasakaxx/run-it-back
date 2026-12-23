@@ -39,8 +39,9 @@ Last updated 2026-12-24. "Verified" means the command was run and passed on this
 After a new deployment, or a change to `client/hub.mjs`, `artifacts/` or EVIDENCE.md:
 `npm run snapshot:web && npm run build:web`. The check fails until that is done.
 
-`npm run test:web` takes about 13 minutes and `--live-only` about 6. It exits with 0 only if every step passed; a
-step that fails is reported and the others still run. A test run changes no file. `--shots` writes `web/screenshots/`, and `--live --save` writes `web/EVIDENCE-web.md`.
+`npm run test:web` takes 11 to 13 minutes and `--live-only` about 6. It exits with 0 only if every step passed; a
+step that fails is reported and the others still run. A test run changes no file. `--shots` writes
+`web/screenshots/`, and `--live --save` writes `web/EVIDENCE-web.md`.
 
 ## Clips for a video
 
