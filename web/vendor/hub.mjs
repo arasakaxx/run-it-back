@@ -1,7 +1,7 @@
 // Talks to the hub contract. Shared by the scripts and the browser game.
 // Works in browsers and Node; the only dependency is @stellar/stellar-sdk.
 import {
-  Account, Address, BASE_FEE, Contract, TransactionBuilder, contract, hash, rpc, scValToNative,
+  Account, Address, Contract, TransactionBuilder, contract, hash, rpc, scValToNative,
 } from "./stellar-sdk.mjs";
 
 export const TESTNET = Object.freeze({
@@ -21,6 +21,9 @@ export const HUB_ERRORS = Object.freeze({
 
 const TIMEOUT_SECONDS = 60;
 const MAX_ATTEMPTS = 5;
+const RETRY_DELAY = 1000;
+/** The most we offer for a place in the ledger, in stroops. Usually 100 are taken. */
+const INCLUSION_FEE = "1000";
 /** The all-zero account: a source for calls that are only simulated. */
 const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const COMMIT_DOMAIN = new TextEncoder().encode("run-it-back/run1");
@@ -28,15 +31,17 @@ const COMMIT_DOMAIN = new TextEncoder().encode("run-it-back/run1");
 /**
  * A call the network refused. `code` is a HUB_ERRORS key when the hub itself
  * refused. `stale` means that the ledger changed between simulating and running
- * the transaction, and simulating again is likely to help.
+ * the transaction, and simulating again is likely to help. `response` is the
+ * RPC server's record of a transaction that failed on-chain.
  */
 export class CallError extends Error {
-  constructor(message, { code, txHash, stale = false } = {}) {
+  constructor(message, { code, txHash, stale = false, response } = {}) {
     super(message);
     this.name = "CallError";
     this.code = code;
     this.txHash = txHash;
     this.stale = stale;
+    this.response = response;
   }
 }
 
@@ -103,6 +108,7 @@ export class ContractCaller {
         return { ...(await this.#sendOnce(method, args, signer)), attempts };
       } catch (error) {
         if (!error.stale || attempts === MAX_ATTEMPTS) throw error;
+        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY));
       }
     }
   }
@@ -140,7 +146,7 @@ export class ContractCaller {
 
   async #simulate(method, args, source, sequence) {
     const transaction = new TransactionBuilder(new Account(source, sequence), {
-      fee: BASE_FEE,
+      fee: INCLUSION_FEE,
       networkPassphrase: this.network.passphrase,
     })
       .addOperation(this.operation(method, args))
@@ -164,9 +170,12 @@ export async function submit(server, network, transaction, signTransaction) {
   });
   const signed = TransactionBuilder.fromXdr(signedTxXdr, network.passphrase);
   const sent = await server.sendTransaction(signed);
-  if (sent.status !== "PENDING") {
-    throw new CallError(`The network did not accept the transaction: ${sent.status}`, {
+  // DUPLICATE: the network has this very transaction already.
+  if (!["PENDING", "DUPLICATE"].includes(sent.status)) {
+    const why = sent.errorResult?.result?.type ?? sent.status;
+    throw new CallError(`The network did not accept the transaction: ${why}`, {
       txHash: sent.hash,
+      stale: ["txBadSeq", "TRY_AGAIN_LATER"].includes(why),
     });
   }
   const response = await server.pollTransaction(sent.hash, { attempts: TIMEOUT_SECONDS });
@@ -174,26 +183,29 @@ export async function submit(server, network, transaction, signTransaction) {
     const { code, stale } = failureOf(response);
     const reason = HUB_ERRORS[code] ?? (stale ? "the ledger changed first" : response.status);
     throw new CallError(`The transaction failed on-chain: ${reason}`, {
-      code, stale, txHash: sent.hash,
+      code, stale, txHash: sent.hash, response,
     });
   }
   return { txHash: sent.hash, ledger: response.ledger, response };
 }
 
 /**
- * Why a transaction failed, from its diagnostic events: the outermost contract
- * error, or `stale` if it reached for a ledger entry it had not named.
+ * Why a transaction failed, from its diagnostic events: `code`, the outermost
+ * contract error, or `stale`. It is stale if no contract refused it, or if it
+ * reached for a ledger entry it had not named. Then the ledger is no longer what
+ * was simulated: an entry is new, or has grown past what the fee was meant for.
  */
 export function failureOf(response) {
   let code;
-  let stale = false;
+  let missingEntry = false;
   for (const { event } of response.diagnosticEventsXdr ?? []) {
     for (const topic of event.body.v0.topics) {
       if (topic.type !== "scvError") continue;
       if (topic.error.type === "sceContract") code = topic.error.contractCode;
-      if (topic.error.type === "sceStorage") stale = true;
+      if (topic.error.type === "sceStorage") missingEntry = true;
     }
   }
+  const stale = missingEntry || code === undefined;
   return { code: stale ? undefined : code, stale };
 }
 

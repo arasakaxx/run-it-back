@@ -89,6 +89,16 @@ export class Effects {
       };
     });
   }
+  /** The last firefly is in and the lantern lights up. */
+  lit(x, y) {
+    this.#burst(22, (n) => {
+      const angle = (n / 22) * Math.PI * 2;
+      return {
+        x: x + Math.cos(angle) * 8, y: y + Math.sin(angle) * 8, vx: Math.cos(angle) * 55, vy: Math.sin(angle) * 55 - 25,
+        life: between(0.5, 0.9), weight: 0, drag: 2.5, color: n % 2 ? COLOR.goldLight : COLOR.white,
+      };
+    });
+  }
   died(x, y) {
     this.trauma = 0.6;
     this.#burst(26, (n) => {

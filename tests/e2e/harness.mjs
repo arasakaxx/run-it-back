@@ -92,6 +92,50 @@ export async function drive(page, log) {
   }, decodeInputs(log));
 }
 
+/** The same run with a pause at the start, for a clear that is behind it. */
+export function slower(engine, level, log) {
+  for (let pause = 1; pause <= 32; pause++) {
+    const late = Uint8Array.from([1, (pause - 1) << 3, ...log]); // a touch to the left starts the clock
+    if (pause > 15 && engine.replay(level, late).cleared) return late;
+  }
+  throw new Error("no slower run found");
+}
+
+/**
+ * From now on, note every frame in which the bear is not fully in the clear part
+ * of the picture: off screen, or under the numbers, the tools or the controls.
+ */
+export async function watchBear(page) {
+  await page.evaluate(() => {
+    const { renderer } = window.runItBack.stage;
+    const draw = renderer.draw.bind(renderer);
+    window.hidden = { frames: 0, faults: [] };
+    renderer.draw = (scene) => {
+      draw(scene);
+      if (!scene.hero) return;
+      window.hidden.frames++;
+      const { camera, screen, scale, canvas } = renderer;
+      const css = scale / (canvas.width / canvas.clientWidth);
+      const box = canvas.getBoundingClientRect();
+      const at = { x: box.left + (scene.hero.x - camera.x) * css, y: box.top + (scene.hero.y - camera.y) * css };
+      const bear = { left: at.x - 5 * css, right: at.x + 5 * css, top: at.y - 15 * css, bottom: at.y - 1 };
+      const over = [...document.querySelectorAll(".tools, .hud b, .hud span")].some((element) => {
+        const r = element.getBoundingClientRect();
+        return r.width && r.left < bear.right && r.right > bear.left && r.top < bear.bottom && r.bottom > bear.top;
+      });
+      if (over || bear.left < box.left - 1 || bear.right > box.right + 1 || bear.top < box.top || at.y > box.top + screen.free * css + 1) {
+        window.hidden.faults.push({ tick: window.runItBack.stage.ticks, over, ...bear });
+      }
+    };
+  });
+}
+
+/** Load a level by its place in the hub's order. */
+export const playNth = (page, n) => page.evaluate((id) => {
+  const { world } = window.runItBack;
+  window.runItBack.play(world.list()[id].address);
+}, n);
+
 export async function shot(page, name) {
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: `${SHOTS}${name}.png` });

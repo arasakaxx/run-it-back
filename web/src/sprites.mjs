@@ -153,21 +153,36 @@ export function poseOf(state, time) {
 }
 
 // --- things in the level -----------------------------------------------------
-export const STAR = sprite([
-  "......DD......",
-  ".....DGGD.....",
-  ".....DLGD.....",
-  "....DGLGGD....",
-  "DDDDDGLGGDDDDD",
-  "DGLLLLLGGGGGGD",
-  ".DGLLLGGGGGGD.",
-  "..DGGGGGGGGD..",
-  "...DGGGGGGD...",
-  "...DGGGGGGD...",
-  "..DGGGDDGGGD..",
-  "..DGGD..DGGD..",
-  "..DDD....DDD..",
+/** A firefly: the engine's "star" tile. Its glow is drawn around it, not into it. */
+export const FIREFLY = sprite([
+  "..WW..WW..",
+  ".WWWWWWWW.",
+  "..WWKKWW..",
+  "...DGGD...",
+  "..DGLLGD..",
+  "..GLWWLG..",
+  "..GLWWLG..",
+  "..DGLLGD..",
+  "...DGGD...",
 ]);
+export function drawFirefly(context, x, y, time, n) {
+  const glow = 0.75 + 0.25 * Math.sin(time * 4 + n * 2);
+  disc(context, x + 8, y + 9, 8, COLOR.goldLight, 0.22 * glow);
+  disc(context, x + 8, y + 9, 6, COLOR.goldLight, 0.3 * glow);
+  context.drawImage(FIREFLY, x + 3, y + 4);
+}
+
+/** A round patch made of whole pixels. */
+function disc(context, x, y, radius, color, alpha) {
+  const before = context.globalAlpha;
+  context.globalAlpha = before * alpha;
+  context.fillStyle = color;
+  for (let dy = -radius; dy < radius; dy++) {
+    const half = Math.round(Math.sqrt(radius ** 2 - (dy + 0.5) ** 2));
+    context.fillRect(x - half, y + dy, half * 2, 1);
+  }
+  context.globalAlpha = before;
+}
 
 export const BURR = [0, 1].map((turn) => {
   const canvas = canvasOf(20, 20);
@@ -210,27 +225,63 @@ export function drawSpring(context, x, y, stretch) {
   context.fillRect(x + 2, y + top, 12, 1);
 }
 
-/** The summit flag: gold and flying when open, grey and hanging until every star is in. */
-export function drawFlag(context, x, y, open, time) {
-  context.fillStyle = COLOR.woodDark;
-  context.fillRect(x + 1, y + 14, 8, 2);
-  context.fillStyle = COLOR.white;
-  context.fillRect(x + 4, y - 12, 2, 26);
-  context.fillStyle = open ? COLOR.goldLight : "#9aa7b5";
-  context.fillRect(x + 3, y - 14, 4, 3);
-  if (!open) {
-    context.fillStyle = "#8492a3";
-    context.fillRect(x + 6, y - 10, 3, 11);
-    context.fillStyle = "#5f6d80";
-    context.fillRect(x + 9, y - 9, 2, 12);
-    return;
+const LANTERN = [
+  ".......SS.......",
+  "......SHHS......",
+  "....SSHHHHSS....",
+  "..SSHHHHHHHHSS..",
+  ".SHHHHHHHHHHHHS.",
+  ".SSSSSSSSSSSSSS.",
+  "...SwwwSSwwwS...",
+  "...SwwwSSwwwS...",
+  "...SwwwSSwwwS...",
+  "...SwwwSSwwwS...",
+  "...SwwwSSwwwS...",
+  "..SHHHHHHHHHHS..",
+  "..SSSSSSSSSSSS..",
+  ".....SHHHHS.....",
+  ".....SHHHHS.....",
+  ".....SHHHHS.....",
+  ".....SHHHHS.....",
+  ".....SHHHHS.....",
+  "...SSHHHHHHSS...",
+  "..SHHHHHHHHHHS..",
+  "..SSSSSSSSSSSS..",
+];
+const STONE = { S: "#565f70", H: "#8b95a3", w: "#232a3a" };
+const LIT = { S: "#6b5a4d", H: "#b9a78d", w: "#ffd86b" };
+
+/**
+ * The goal: a stone trail lantern. It is dark, with one empty ring over it for
+ * each firefly still missing, until the last one is in; then it lights up.
+ */
+export function drawLantern(context, x, y, missing, time) {
+  const top = y + 16 - LANTERN.length;
+  const lit = missing === 0;
+  if (lit) {
+    const glow = 0.8 + 0.2 * Math.sin(time * 3);
+    disc(context, x + 8, top + 8, 22, COLOR.goldLight, 0.16 * glow);
+    disc(context, x + 8, top + 8, 15, COLOR.goldLight, 0.22 * glow);
   }
-  for (let column = 0; column < 14; column++) {
-    const wave = Math.round(Math.sin(time * 5 - column * 0.55) * (column / 14) * 2);
-    context.fillStyle = Math.sin(time * 5 - column * 0.55) > 0.4 ? COLOR.goldLight : COLOR.gold;
-    context.fillRect(x + 6 + column, y - 11 + wave, 1, 10);
-    context.fillStyle = COLOR.goldDark;
-    context.fillRect(x + 6 + column, y - 2 + wave, 1, 1);
+  const colors = lit ? LIT : STONE;
+  LANTERN.forEach((row, dy) => [...row].forEach((letter, dx) => {
+    if (letter === ".") return;
+    context.fillStyle = colors[letter];
+    context.fillRect(x + dx, top + dy, 1, 1);
+  }));
+  if (lit) {
+    context.fillStyle = COLOR.white;
+    context.fillRect(x + 5, top + 8, 1, 2);
+    context.fillRect(x + 10, top + 8, 1, 2);
+  }
+  for (let n = 0; n < missing; n++) {
+    const left = Math.round(x + 8 - missing * 3 + n * 6);
+    context.fillStyle = COLOR.fur;
+    context.fillRect(left, top - 8, 6, 6);
+    context.fillStyle = COLOR.gold;
+    context.fillRect(left + 1, top - 7, 4, 4);
+    context.fillStyle = COLOR.fur;
+    context.fillRect(left + 2, top - 6, 2, 2);
   }
 }
 

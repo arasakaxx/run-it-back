@@ -1,14 +1,23 @@
 // The parts of the web page that need no browser. `npm test`
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { HUB_ERRORS } from "../client/hub.mjs";
-import { loadEngine } from "../engine-web/engine.mjs";
+import { levelFromArt, loadEngine } from "../engine-web/engine.mjs";
 import { LEVELS } from "../levels/levels.mjs";
+import { SHIPPED } from "../levels/shipped.mjs";
+import { fullness, tieHint } from "../web/src/advice.mjs";
+import { Camera } from "../web/src/camera.mjs";
 import { Claims } from "../web/src/claims.mjs";
 import { Clock } from "../web/src/clock.mjs";
 import { fromText, toText } from "../web/src/levelfile.mjs";
 import { AnyServer } from "../web/src/rpc.mjs";
-import { Track } from "../web/src/run.mjs";
+import { Track, openLevel } from "../web/src/run.mjs";
 import { explain, toStroops, xlm } from "../web/src/text.mjs";
 import { snapshot } from "../web/vendor/data.mjs";
 
@@ -34,6 +43,62 @@ test("every record in the snapshot replays to its time and fingerprint", async (
     assert.equal(track.ticks, record.ticks);
     assert.equal(String(track.end.stateHash), record.state_hash);
   }
+});
+
+// In art pixels, as the renderer works them out for these screens.
+const SCREENS = {
+  "desktop 1920x1080": { width: 384, free: 203, hud: 17 },
+  "laptop 1280x720": { width: 426, free: 219, hud: 28 },
+  "phone upright": { width: 234, free: 347, hud: 79 },
+  "phone sideways": { width: 633, free: 227, hud: 45 },
+};
+const WARNING_TICKS = 20; // a third of a second
+
+test("on every shipped level and screen the camera keeps the bear in view and shows the landing", async () => {
+  const engine = await loadEngine();
+  for (const { name, level, opening, confident, best } of SHIPPED) {
+    for (const [screenName, screen] of Object.entries(SCREENS)) {
+      for (const inputs of [opening, confident, best]) {
+        const { states } = new Track(engine, level, inputs);
+        const camera = new Camera();
+        const views = [];
+        states.forEach((state, tick) => {
+          const hero = { x: state.x / 256 + 5, y: state.y / 256 + 14, vx: state.vx / 256 };
+          camera.follow(hero, openLevel(level), screen, 1 / 60);
+          views.push({ x: camera.x, y: camera.y });
+          const where = `${name}, ${screenName}, tick ${tick}`;
+          assert.ok(hero.y - 18 >= camera.y + screen.hud - 0.01, `${where}: under the numbers`);
+          assert.ok(hero.y <= camera.y + screen.free, `${where}: below the screen`);
+          assert.ok(hero.x - 5 >= camera.x && hero.x + 5 <= camera.x + screen.width, `${where}: off to the side`);
+        });
+        states.forEach((state, tick) => {
+          if (tick === 0 || !state.grounded || states[tick - 1].grounded) return;
+          const [x, y] = [state.x / 256 + 5, state.y / 256 + 14];
+          const inView = (view) => y + 4 <= view.y + screen.free && x > view.x && x < view.x + screen.width;
+          let seen = tick;
+          while (seen > 0 && !states[seen - 1].grounded && inView(views[seen - 1])) seen--;
+          const jumped = seen <= 1 || states[seen - 1].grounded; // in view since the bear left the ground
+          assert.ok(jumped || tick - seen >= WARNING_TICKS, `${name}, ${screenName}: the landing at tick ${tick} was in view for only ${tick - seen} ticks`);
+        });
+      }
+    }
+  }
+});
+
+test("the hint about ties fits a straight level and none of the shipped ones", async () => {
+  const engine = await loadEngine();
+  for (const { name, level, best } of SHIPPED) assert.equal(tieHint(engine, openLevel(level), best), null, name);
+  const straight = levelFromArt(["................", "................", "S......^.......G", "################"]);
+  assert.match(tieHint(engine, openLevel(straight), Uint8Array.from([0xfa, 0xfe, 0xfa, 0xfa])), /tie/);
+});
+
+test("a full hub is explained with a way out", () => {
+  const limits = { levels: 30, ticks: 18_000 };
+  const inUse = { levels: 8, ticks: 5900, finished: 0, nextEnd: new Date() };
+  assert.equal(fullness(inUse, limits, 3600), "");
+  assert.match(fullness({ ...inUse, levels: 30 }, limits, 100), /All 30 places .* next one ends/);
+  assert.match(fullness({ ...inUse, levels: 30, finished: 2 }, limits, 100), /Pay out/);
+  assert.match(fullness({ ...inUse, ticks: 17_500 }, limits, 600), /shorter clear/);
 });
 
 test("a level survives the trip through its text file", () => {
@@ -71,6 +136,19 @@ test("a dead server is skipped, a real answer is not asked twice", async () => {
   assert.deepEqual(asked, []);
   const none = new AnyServer(["dead"], (url) => servers[url]);
   await assert.rejects(none.getLatestLedger(), (error) => error.offline === true);
+});
+
+test("the server starts from a relative path, a link and a folder with Chinese characters", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "跑回去-"));
+  const link = join(folder, "連結.mjs");
+  symlinkSync(fileURLToPath(new URL("../web/tools/serve.mjs", import.meta.url)), link);
+  for (const path of ["web/tools/serve.mjs", "./web/tools/../tools/serve.mjs", link]) {
+    const server = spawn(process.execPath, [path, "0"], { cwd: fileURLToPath(new URL("../", import.meta.url)) });
+    const [line] = await once(server.stdout, "data", { signal: AbortSignal.timeout(10_000) });
+    server.kill();
+    assert.match(String(line), /^Run It Back is listening at http:/, path);
+  }
+  rmSync(folder, { recursive: true });
 });
 
 // --- claims, against a stand-in for the hub --------------------------------

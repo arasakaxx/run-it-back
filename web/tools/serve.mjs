@@ -8,7 +8,8 @@
 import { readFile } from "node:fs/promises";
 import http from "node:http";
 import { extname, join, normalize, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { isMain } from "./is-main.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const BASE = "/run-it-back/";
@@ -54,7 +55,7 @@ export function serve(port = 0) {
   });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (isMain(import.meta.url)) {
   const { url } = await serve(Number(process.argv[2] ?? 8080));
-  console.log(`Run It Back is at ${url} (Ctrl-C to stop)`);
+  console.log(`Run It Back is listening at ${url} (Ctrl-C to stop)`);
 }

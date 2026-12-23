@@ -2,17 +2,24 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { decodeInputs, loadEngine } from "../../engine-web/engine.mjs";
+import { SHIPPED } from "../../levels/shipped.mjs";
 import { solve } from "../../tools/solver.mjs";
 import { snapshot } from "../../web/vendor/data.mjs";
-import { DESKTOP, PHONE, PHONE_WIDE, drive, layoutFaults, leave, shot, stage, visit } from "./harness.mjs";
+import { DESKTOP, PHONE, PHONE_WIDE, drive, layoutFaults, leave, playNth, shot, slower, stage, visit, watchBear } from "./harness.mjs";
 
 export async function offlineTests(suite, browser, url) {
   const engine = await loadEngine();
   const first = snapshot.levels[0];
-  const level = Uint8Array.from(Buffer.from(first.data, "hex"));
-  const fast = solve(engine, level);
-  const record = Uint8Array.from(Buffer.from(first.record.inputs, "hex"));
+  const { level, best: fast, opening: record } = SHIPPED[0];
+  const second = `?level=${snapshot.levels[1].info.address}`;
   const offline = { offline: true };
+
+  await suite.step("the site ships with the eight levels and their opening records", async () => {
+    assert.equal(snapshot.levels.length >= SHIPPED.length, true, "run npm run snapshot:web after deploying the eight levels");
+    SHIPPED.forEach((shipped, n) => {
+      assert.equal(snapshot.levels[n].data, Buffer.from(shipped.level).toString("hex"), shipped.name);
+    });
+  });
 
   await suite.step("the page is playable before any network answer", async () => {
     const page = await visit(browser, url, offline);
@@ -35,7 +42,7 @@ export async function offlineTests(suite, browser, url) {
   });
 
   await suite.step("dying restarts at once, counts the attempt, and brings the ghost", async () => {
-    const page = await visit(browser, url, offline);
+    const page = await visit(browser, url, { ...offline, path: second });
     assert.equal((await stage(page)).ghostVisible, false);
     await page.keyboard.down("ArrowRight"); // straight into the spikes
     await page.waitForFunction(() => window.runItBack.stage.phase === "dead");
@@ -74,7 +81,7 @@ export async function offlineTests(suite, browser, url) {
     await page.waitForTimeout(400);
     await shot(page, "04-result-faster-desktop");
     assert.deepEqual(await layoutFaults(page), []);
-    await page.getByRole("button", { name: "Check my run" }).click();
+    await page.getByRole("button", { name: "Check on-chain" }).click();
     await page.waitForSelector("#result .bad", { timeout: 40_000 });
     assert.match(await page.textContent("#result .bad"), /did not answer/);
     await page.keyboard.press("KeyR");
@@ -85,14 +92,82 @@ export async function offlineTests(suite, browser, url) {
 
   await suite.step("a slower clear shows the gap", async () => {
     const page = await visit(browser, url, offline);
-    // The record itself plus a pause in front, which starts with a short step left.
-    await drive(page, Uint8Array.from([1, 0xf8 & (29 << 3), ...record]));
+    await drive(page, slower(engine, level, record));
     await page.waitForFunction(() => ["cleared", "dead"].includes(window.runItBack.stage.phase), null, { timeout: 30_000 });
     assert.equal((await stage(page)).phase, "cleared");
     await page.waitForSelector("#result:not([hidden])");
     assert.match(await page.textContent("#result"), /s behind the record/);
     await page.waitForTimeout(400);
     await shot(page, "05-result-slower-desktop");
+    await leave(page);
+  });
+
+  await suite.step("a visitor is led through all eight levels without the chain", async () => {
+    const page = await visit(browser, url, offline);
+    for (const [n, { name, confident }] of SHIPPED.entries()) {
+      assert.equal(await page.textContent("#hud-name"), name);
+      await drive(page, confident);
+      await page.waitForSelector("#result:not([hidden])", { timeout: 60_000 });
+      assert.match(await page.textContent("#result"), n === 7 ? /cleared all 8 levels/ : new RegExp(`cleared ${n + 1} of 8 levels`));
+      if (n === 4) await page.reload(); // progress is kept: the site opens on the next level
+      else if (n < 7) await page.keyboard.press("KeyN");
+      if (n === 4) {
+        await page.waitForFunction(() => window.runItBack?.stage.phase === "ready");
+        await page.goto(url);
+        await page.waitForFunction(() => window.runItBack?.stage.phase === "ready");
+      }
+    }
+    await page.waitForTimeout(400);
+    await shot(page, "19-last-level-cleared-desktop");
+    await page.getByRole("button", { name: "All levels" }).click();
+    assert.equal(await page.locator("#level-list .cleared").count(), 8);
+    await shot(page, "07-levels-all-cleared-desktop");
+    assert.deepEqual(await layoutFaults(page), []);
+    await leave(page);
+  });
+
+  for (const [device, name] of [[DESKTOP, "desktop"], [PHONE, "phone"], [PHONE_WIDE, "phone-wide"]]) {
+    await suite.step(`${name}: the bear stays in view through every level's opening and best run`, async () => {
+      let frames = 0;
+      await pairwise(SHIPPED, async ({ opening, best, openingTicks, bestTicks }, n) => {
+        const page = await visit(browser, url, { ...offline, device });
+        await playNth(page, n);
+        await watchBear(page);
+        for (const [log, ticks] of [[opening, openingTicks], [best, bestTicks]]) {
+          await drive(page, log);
+          const half = Math.round(ticks * 0.55);
+          await page.waitForFunction((at) => window.runItBack.stage.ticks >= at, half, { timeout: 120_000 });
+          if (log === best) await shot(page, `3${n + 1}-level-${name}`);
+          await page.waitForFunction(() => window.runItBack.stage.phase === "cleared", null, { timeout: 120_000 });
+          assert.equal((await stage(page)).tick, ticks);
+          await page.keyboard.press("KeyR");
+        }
+        const { hidden } = await page.evaluate(() => ({ hidden: window.hidden }));
+        assert.deepEqual(hidden.faults.slice(0, 3), [], `${SHIPPED[n].name}: ${hidden.faults.length} of ${hidden.frames} frames`);
+        await leave(page);
+        frames += hidden.frames;
+      });
+      return `${frames} frames checked`;
+    });
+  }
+
+  await suite.step("the lantern is dark until the last firefly is in", async () => {
+    const page = await visit(browser, url, offline);
+    await playNth(page, 4); // Cable Car at Midnight: the last firefly is behind the lantern
+    await drive(page, SHIPPED[4].best);
+    await page.waitForFunction(() => {
+      const { stage: s } = window.runItBack;
+      return Math.abs(s.attempt.now.x / 256 - s.renderer.goals[0].x) < 40;
+    }, null, { timeout: 60_000, polling: 16 });
+    assert.equal(await page.evaluate(() => window.runItBack.stage.phase), "running");
+    assert.match(await page.textContent("#hud-split"), /Firefly 2 of 3/);
+    await shot(page, "20-dark-lantern-desktop");
+    await page.waitForFunction(() => {
+      const { stage: s } = window.runItBack;
+      return s.starsTaken === 2 ** s.level.stars.length - 1;
+    }, null, { timeout: 30_000, polling: 16 });
+    await page.waitForTimeout(120);
+    await shot(page, "21-lit-lantern-desktop");
     await leave(page);
   });
 
@@ -120,7 +195,7 @@ export async function offlineTests(suite, browser, url) {
     assert.equal(await page.evaluate(() => window.runItBack.stage.paused), true);
     await shot(page, "07-levels-desktop");
     assert.deepEqual(await layoutFaults(page), []);
-    const last = snapshot.levels.at(-1).info.address;
+    const last = snapshot.levels[7].info.address;
     await page.locator(`[data-level="${last}"] button.main`).click();
     assert.equal(await page.evaluate(() => window.runItBack.level.address), last);
     assert.match(page.url(), new RegExp(`level=${last}`));
@@ -269,4 +344,12 @@ export async function offlineTests(suite, browser, url) {
     assert.ok(times.draw99 < 4 && times.gap50 < 18, JSON.stringify(times));
     return `1920x1080, 600 frames: median ${times.gap50.toFixed(1)} ms, p95 ${times.gap95.toFixed(1)}, p99 ${times.gap99.toFixed(1)}; drawing calls take ${times.draw50.toFixed(2)} ms, p99 ${times.draw99.toFixed(2)}`;
   });
+}
+
+/** Two at a time: more pages at once than that slow a laptop to a crawl. */
+async function pairwise(items, action) {
+  const queue = items.map((item, n) => () => action(item, n));
+  await Promise.all([0, 1].map(async () => {
+    while (queue.length) await queue.shift()();
+  }));
 }

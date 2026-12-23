@@ -6,7 +6,7 @@
 <title>Run It Back: speedrun bounties, replayed by the chain</title>
 <meta name="description" content="Beat a player-made level faster than its record and a Stellar testnet contract replays your run to prove it.">
 <meta name="theme-color" content="#38517c">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://soroban-testnet.stellar.org https://rpc.ankr.com https://soroban-rpc.testnet.stellar.gateway.fm https://friendbot.stellar.org; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://soroban-testnet.stellar.org https://rpc.ankr.com https://soroban-rpc.testnet.stellar.gateway.fm https://friendbot.stellar.org https://horizon-testnet.stellar.org; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="icon.png" type="image/png">
 <link rel="preload" href="pixel.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -35,7 +35,7 @@
 <main id="stage">
   <canvas id="game" tabindex="-1" aria-label="The level. Arrow keys move, Space jumps."></canvas>
 
-  <div class="hud" aria-hidden="true">
+  <div class="hud" id="hud" aria-hidden="true">
     <div class="hud-left"><b id="hud-name"></b><span id="hud-attempt"></span></div>
     <div class="hud-time"><b id="hud-time">0.000</b><span id="hud-split"></span></div>
     <div class="hud-right"><b id="hud-record"></b><span id="hud-prize"></span></div>
@@ -121,7 +121,7 @@
     <li><b>You beat the time.</b> Your browser notes which buttons you held on each of the 60 ticks in a second.
     That list is your run.</li>
     <li><b>The contract plays it again.</b> You do not send a time, you send the buttons. A contract on Stellar plays
-    them through the same physics. If the bear really reaches the flag faster, the record is yours.</li>
+    them through the same physics. If the bear really reaches the lantern faster, the record is yours.</li>
     <li><b>The deadline pays out.</b> The prize goes to whoever holds the record, or back to the creator if nobody
     was faster. Anyone can press the button that pays it.</li>
   </ol>

@@ -32,6 +32,14 @@ export class ResultCard {
     return button([h("kbd", {}, "R"), ` ${text}`], () => this.app.retry());
   }
 
+  /** On to the next level; after the last one, to the list. */
+  #next(props = {}) {
+    const next = this.app.nextLevel();
+    return next
+      ? button([h("kbd", {}, "N"), " Next level"], () => this.app.play(next.address), { "aria-label": `Next level: ${next.name}`, ...props })
+      : button("All levels", () => this.app.openPanel("levels"), props);
+  }
+
   /** A clear of a published level. */
   cleared(run) {
     const { world, player } = this.app;
@@ -66,9 +74,14 @@ export class ResultCard {
       }
       if (phase.claimsClosed) lines.push(h("p", { class: "info" }, this.#whyNot(phase, level)));
     }
+    const levels = world.list();
+    const cleared = levels.filter(({ address }) => mine.best(address)).length;
+    lines.push(h("p", { class: "small" }, cleared === levels.length
+      ? `You have cleared all ${levels.length} levels. The records are still there to beat.`
+      : `You have cleared ${cleared} of ${levels.length} levels.`));
     const verdict = h("div", { "aria-live": "polite" });
-    const check = button("Check my run on-chain", () => this.#check(check, verdict, run, level));
-    this.#show("result", title, timeBars(run.ticks, record.ticks, holding ? "Your record" : "Record"), lines, verdict, this.#actions(main, this.#again(), check, this.#payout(level, phase)));
+    const check = button("Check on-chain", () => this.#check(check, verdict, run, level));
+    this.#show("result", title, timeBars(run.ticks, record.ticks, holding ? "Your record" : "Record"), lines, verdict, this.#actions(main, this.#next({ class: main ? undefined : "main" }), this.#again(), check, this.#payout(level, phase)));
   }
 
   #whyNot(phase, { info, record }) {
@@ -105,7 +118,7 @@ export class ResultCard {
   /** A clear of a level that is still in the editor. */
   draftCleared(run) {
     const verdict = h("div", { "aria-live": "polite" });
-    const check = button("Check my run on-chain", () => this.#check(check, verdict, run, null));
+    const check = button("Check on-chain", () => this.#check(check, verdict, run, null));
     this.#show("draft", "It can be beaten!",
       h("p", {}, `You cleared it in ${seconds(run.ticks)} s, so you may publish it. This clear would be the opening record: `, h("b", {}, "public, and the time to beat."), " Want a tougher or an easier one? Run it again."),
       verdict,
@@ -148,7 +161,7 @@ export class ResultCard {
       h("p", { class: "links" }, "See it on the public ledger: ",
         claim.commitTx && [link("the sealed run", explorer.tx(claim.commitTx)), " and "],
         claim.revealTx && link("the replay", explorer.tx(claim.revealTx)), "."),
-      this.#actions(this.#again("Beat it again"), button("Other levels", () => this.app.openPanel("levels"))));
+      this.#actions(this.#again("Beat it again"), this.#next()));
   }
 
   #refused(claim) {

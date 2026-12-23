@@ -77,6 +77,10 @@ export class Sound {
     this.#tone({ from: root, length: 0.32, gain: 0.32, attack: 0.014 });
     this.#tone({ from: root * 1.5, length: 0.42, gain: 0.2, attack: 0.02, wait: 0.07 });
   }
+  /** The lantern lights up. */
+  lit() {
+    [196, 294, 392].forEach((from, n) => this.#tone({ from, length: 0.7, gain: 0.26, attack: 0.03, wait: 0.12 + n * 0.08 }));
+  }
   die() {
     this.#tone({ from: 210, to: 72, length: 0.34, gain: 0.55, attack: 0.014 });
     this.#tone({ from: 98, to: 52, length: 0.3, gain: 0.4 });

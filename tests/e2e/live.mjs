@@ -1,46 +1,36 @@
 // The whole life of a bounty through the page, on Stellar testnet: claim a
 // record (with the tab closed half-way), publish a level from the editor, pay it
 // out. It runs on a hub made for the test, so the public hub's list stays clean.
-// The runs come from tools/solver.mjs and are pressed as real key events.
+// The runs come from levels/shipped.mjs and tools/solver.mjs, and are pressed as real key events.
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { loadEngine } from "../../engine-web/engine.mjs";
-import { LEVELS } from "../../levels/levels.mjs";
-import { accounts, createHub, explorer, hubCaller, untilLedger, upload } from "../../scripts/lib/testnet.mjs";
+import { SHIPPED } from "../../levels/shipped.mjs";
+import { explorer, untilLedger } from "../../scripts/lib/testnet.mjs";
 import { solve } from "../../tools/solver.mjs";
-import { takeSnapshot } from "../../web/tools/snapshot.mjs";
 import { ENDPOINTS } from "../../web/src/rpc.mjs";
+import { makeTestHub } from "./testhub.mjs";
 import { PHONE, drive, layoutFaults, leave, shot, visit } from "./harness.mjs";
 
 const XLM = 10_000_000n;
-const DAY = 17_280;
 const SHORT_MINUTES = 2;
 const root = new URL("../../", import.meta.url);
 
 export async function liveTests(suite, browser, url) {
   const engine = await loadEngine();
-  const { name, bytes } = LEVELS[0];
-  const fast = solve(engine, bytes);
-  const opening = solve(engine, bytes, { wait: 45, shave: false });
-  const ticks = engine.replay(bytes, fast).ticks;
+  const { name, best: fast, bestTicks: ticks, confident, openingTicks } = SHIPPED[0];
   const lines = [];
   const note = (text, hash) => lines.push(`- ${text}${hash ? `: [\`${hash}\`](${explorer.tx(hash)})` : ""}`);
   let hub;
   let address;
   let data;
 
-  await suite.step("live: a hub and a first level for this test", async () => {
-    const { admin, creator } = await accounts(["admin", "creator"]);
-    const [hubWasm, engineWasm] = [await upload("hub", admin.signer), await upload("level_v1", admin.signer)];
-    const created = await createHub({ admin, hubHash: hubWasm.wasmHash, engineHash: engineWasm.wasmHash, timelock: 720 });
-    hub = hubCaller(created.id);
-    const sent = await hub.send("create_level", {
-      creator: creator.address, level: bytes, inputs: opening, pot: 250n * XLM, duration_ledgers: 28 * DAY,
-    }, creator.signer);
-    address = sent.value;
-    data = await dataFor(hub.id, address, sent.txHash);
+  await suite.step("live: a hub for this test, with the eight levels", async () => {
+    const made = await makeTestHub();
+    ({ hub, data } = made);
+    [address] = made.addresses;
     lines.push(`Hub made for this test: [\`${hub.id}\`](${explorer.contract(hub.id)})`, "");
-    note(`"${name}" published by a script with a prize of 250 XLM`, sent.txHash);
+    note(`"${name}" published by a script with a prize of 250 XLM`, made.publishTx);
   });
   if (!hub || !data) return;
 
@@ -81,28 +71,28 @@ export async function liveTests(suite, browser, url) {
     const page = await visit(browser, url, { data });
     await page.waitForFunction(() => window.runItBack.world.live, null, { timeout: 40_000 });
     await drive(page, fast);
-    await page.waitForSelector("#result:not([hidden])", { timeout: 30_000 });
-    await page.getByRole("button", { name: "Check my run" }).click();
+    await page.waitForSelector("#result:not([hidden])", { timeout: 60_000 });
+    await page.getByRole("button", { name: "Check on-chain" }).click();
     await page.waitForSelector("#result .good, #result .bad", { timeout: 40_000 });
     assert.match(await page.textContent("#result"), /The contract agrees/);
-    await shot(page, "20-checked-on-chain-desktop");
+    await shot(page, "40-checked-on-chain-desktop");
     assert.deepEqual(await layoutFaults(page), []);
 
     await page.getByRole("button", { name: "Claim the record" }).click();
     const claims = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem("run-it-back:claims") ?? "{}")));
     await page.waitForFunction(() => /"step":"(seal|wait)"/.test(localStorage.getItem("run-it-back:claims")), null, { timeout: 60_000 });
-    await shot(page, "21-claiming-desktop");
+    await shot(page, "41-claiming-desktop");
     await page.waitForFunction(() => /"commitLedger"/.test(localStorage.getItem("run-it-back:claims")), null, { timeout: 60_000, polling: 20 });
     await page.reload(); // the tab closes between the two transactions
     const [half] = await claims();
     assert.equal(half.step, "wait");
-    assert.equal((await hub.view("record", { level: address })).ticks, engine.replay(bytes, opening).ticks);
+    assert.equal((await hub.view("record", { level: address })).ticks, openingTicks);
 
     await page.waitForFunction(() => /"step":"done"/.test(localStorage.getItem("run-it-back:claims")), null, { timeout: 90_000 });
     await page.locator("#claim-pill").click();
     await page.waitForTimeout(400);
     assert.match(await page.textContent("#result"), /got the same result as your browser/);
-    await shot(page, "22-claimed-desktop");
+    await shot(page, "42-claimed-desktop");
     assert.deepEqual(await layoutFaults(page), []);
     const [claim] = await claims();
     player = claim.player;
@@ -115,19 +105,20 @@ export async function liveTests(suite, browser, url) {
     // The new record is the ghost now, and a slower run sees the gap.
     await page.waitForFunction((wanted) => window.runItBack.level.record.ticks === wanted, ticks);
     await page.keyboard.press("KeyR");
-    await drive(page, opening.slice(1)); // without part of the creator's wait
-    await page.waitForFunction(() => ["cleared", "dead"].includes(window.runItBack.stage.phase), null, { timeout: 30_000 });
+    await drive(page, confident);
+    await page.waitForFunction(() => window.runItBack.stage.phase === "cleared", null, { timeout: 60_000 });
+    await page.waitForFunction(() => /behind the record/.test(document.querySelector("#result").textContent));
     await page.getByRole("button", { name: "Engine room" }).click();
     await page.waitForSelector("#engine-now .facts", { timeout: 40_000 });
     await page.getByRole("button", { name: "Replay every open record" }).click();
     await page.waitForSelector("#engine-now .good", { timeout: 40_000 });
-    await shot(page, "23-engine-room-desktop");
+    await shot(page, "43-engine-room-desktop");
     assert.deepEqual(await layoutFaults(page), []);
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "How it works" }).click();
     await page.waitForFunction(() => /test XLM$/.test(document.querySelector("#account-info dd:last-child")?.textContent ?? ""), null, { timeout: 30_000 });
     await page.locator("#account-info").scrollIntoViewIfNeeded();
-    await shot(page, "23-test-account-desktop");
+    await shot(page, "44-test-account-desktop");
     await leave(page);
     return `record ${ticks} ticks held by the page's own account`;
   });
@@ -151,12 +142,13 @@ export async function liveTests(suite, browser, url) {
       option.value = minutes;
       option.selected = true;
     }, SHORT_MINUTES);
-    await page.waitForFunction(() => /at least \d+ XLM/.test(document.querySelector("#publish-body").textContent), null, { timeout: 40_000 });
+    await page.waitForFunction(() => /At least \d+ XLM/.test(document.querySelector("#publish-body").textContent), null, { timeout: 40_000 });
+    assert.match(await page.textContent("#publish-body .hint"), /tie at the top/); // the starter level is a straight run
     const prize = Number(await page.inputValue("#prize"));
-    await shot(page, "24-publish-desktop");
+    await shot(page, "45-publish-desktop");
     await page.getByRole("button", { name: "Publish on testnet" }).click();
     await page.waitForSelector("#share, #publish-body .bad", { timeout: 120_000 });
-    await shot(page, "25-published-desktop");
+    await shot(page, "46-published-desktop");
     assert.deepEqual(await layoutFaults(page), []);
     const share = await page.inputValue("#share");
     const published = new URL(share).searchParams.get("level");
@@ -172,7 +164,7 @@ export async function liveTests(suite, browser, url) {
     assert.match(await page.textContent("#result"), /A creator cannot win their own prize/);
     assert.equal(await page.getByRole("button", { name: "Claim the record" }).count(), 0);
     await page.waitForTimeout(400);
-    await shot(page, "25-own-level-desktop");
+    await shot(page, "47-own-level-desktop");
 
     await untilLedger(info.deadline + 1);
     await page.getByRole("button", { name: "Levels", exact: true }).click();
@@ -181,12 +173,12 @@ export async function liveTests(suite, browser, url) {
     await page.waitForSelector("#result a", { timeout: 60_000 });
     assert.match(await page.textContent("#result"), new RegExp(`The contract paid ${prize} XLM`));
     await page.waitForTimeout(400);
-    await shot(page, "26-paid-out-desktop");
+    await shot(page, "48-paid-out-desktop");
     const paid = (await page.getAttribute("#result a", "href")).split("/").at(-1);
     assert.equal((await hub.view("level_info", { level: published })).settled, true);
     note("After the deadline, the page's Pay out button returned the prize, because nobody had beaten it", paid);
     await page.getByRole("button", { name: "Levels", exact: true }).click();
-    await shot(page, "27-levels-live-desktop");
+    await shot(page, "49-levels-live-desktop");
     await leave(page);
   });
 
@@ -196,9 +188,9 @@ export async function liveTests(suite, browser, url) {
     await drive(page, fast); // ties the record that the desktop visitor now holds
     await page.waitForSelector("#result:not([hidden])", { timeout: 30_000 });
     assert.match(await page.textContent("#result"), /exactly the record/);
-    await page.getByRole("button", { name: "Check my run" }).click();
+    await page.getByRole("button", { name: "Check on-chain" }).click();
     await page.waitForSelector("#result .good", { timeout: 40_000 });
-    await shot(page, "28-checked-on-chain-phone");
+    await shot(page, "50-checked-on-chain-phone");
     assert.deepEqual(await layoutFaults(page), []);
     await leave(page);
   });
@@ -207,17 +199,8 @@ export async function liveTests(suite, browser, url) {
     writeFileSync(new URL("web/EVIDENCE-web.md", root), [
       "# Evidence: the web page on Stellar testnet", "",
       `Written by \`npm run test:web -- --live\` on ${new Date().toISOString().slice(0, 10)}, after every check passed. A test script pressed`,
-      "the keys, with runs from `tools/solver.mjs`; the transactions were made and signed by the page.", "", ...lines, "",
+      "the keys, with runs that this repository has ready; the transactions were made and signed by the page.", "", ...lines, "",
     ].join("\n"));
     console.log("wrote web/EVIDENCE-web.md");
   }
-}
-
-/** web/vendor/data.mjs for another hub, so that the page under test uses that one. */
-async function dataFor(hubId, level, tx) {
-  const source = readFileSync(new URL("web/vendor/data.mjs", root), "utf8");
-  const { deployment } = await import("../../web/vendor/data.mjs");
-  const replace = (text, key, value) => text.replace(new RegExp(`^export const ${key} = .*$`, "m"), () => `export const ${key} = ${JSON.stringify(value)};`);
-  const changed = replace(source, "deployment", { ...deployment, hub: hubId, levels: [{ address: level, tx }] });
-  return replace(changed, "snapshot", await takeSnapshot(hubId));
 }
