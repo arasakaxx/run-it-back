@@ -213,7 +213,7 @@ body.busy .tools, body.busy .keys, body.busy .death, body.busy .intro, body.busy
   .bar .logo { margin-right: auto; }
   .bar nav { order: 5; width: 100%; justify-content: space-between; }
   .hud b { font-size: 16px; }
-  .hud .hud-time b { font-size: 32px; }
+  .hud .hud-time b { font-size: 24px; }
   .hud div { font-size: 14px; }
   #hud-name { font: 700 15px/1.2 system-ui, sans-serif; }
   #hud-split { position: absolute; top: 56px; left: 0; right: 0; text-align: center; }
@@ -242,7 +242,8 @@ body.busy .tools, body.busy .keys, body.busy .death, body.busy .intro, body.busy
   body.touch .keys { display: none; }
   /* No room over the level: these move up into the bar. */
   body.touch .bar .logo { display: none; }
-  body.touch .tools { position: fixed; top: 0; bottom: auto; left: auto; right: calc(var(--edge) + 108px); gap: 0; z-index: 4; }
+  body.touch .tools { position: fixed; top: 0; bottom: auto; left: auto; right: calc(var(--edge) + 124px); gap: 0; z-index: 4; }
+  body.touch .bar .pill { position: fixed; top: 140px; right: var(--edge); }
   body.touch .tools button { padding-inline: 8px; min-height: 40px; background: none; border-color: transparent; box-shadow: none; color: var(--gold); }
   .card { top: 6px; bottom: auto; width: min(700px, calc(100% - 2 * var(--edge))); max-height: calc(100% - 14px); padding: 12px 16px; }
   .card h2 { margin-bottom: 8px; font-size: 16px; }
