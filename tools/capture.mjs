@@ -108,7 +108,9 @@ const SCENARIOS = {
   }, async run(page) {
     await wait(page, 1);
     await click(page, page.getByRole("button", { name: "Levels", exact: true }));
-    await wait(page, 2.5);
+    await wait(page, 1);
+    await page.mouse.move(SIZE.width / 2, SIZE.height / 2, { steps: 25 }); // the wheel scrolls what is under it
+    await wait(page, 1.5);
     for (let n = 0; n < 40; n++) {
       await page.mouse.wheel(0, 14);
       await wait(page, 0.03);
@@ -143,7 +145,7 @@ const SCENARIOS = {
     await clear(page, run);
     await wait(page, 3);
     await click(page, page.locator("#result").getByRole("button", { name: "Publish…" }));
-    await page.waitForFunction(() => !document.querySelector("#publish-body button.main").disabled, null, { timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelector("#publish-body button.main")?.disabled === false, null, { timeout: 60_000 });
     await wait(page, 4);
     await click(page, named(page, "Publish on testnet"));
     await page.waitForSelector("#share", { timeout: 120_000 });
