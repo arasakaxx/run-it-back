@@ -4,9 +4,9 @@
 //
 //   npm run snapshot:web        then: npm run build:web
 import { readFileSync, writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 import { rpc } from "@stellar/stellar-sdk";
 import { ContractCaller, TESTNET, readSpec } from "../../client/hub.mjs";
+import { isMain } from "./is-main.mjs";
 
 const root = new URL("../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root));
@@ -37,7 +37,7 @@ function plain(value) {
   return value;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (isMain(import.meta.url)) {
   const { hub } = JSON.parse(read("deployment.json"));
   const snapshot = await takeSnapshot(hub);
   writeFileSync(new URL("web/data/snapshot.json", root), `${JSON.stringify(snapshot, null, 1)}\n`);

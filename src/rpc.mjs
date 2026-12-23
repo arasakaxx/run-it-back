@@ -8,7 +8,8 @@ export const ENDPOINTS = Object.freeze([
   "https://soroban-rpc.testnet.stellar.gateway.fm",
   "https://rpc.ankr.com/stellar_testnet_soroban", // the slowest of the three
 ]);
-export const FRIENDBOT = "https://friendbot.stellar.org";
+/** Both give a new testnet account its test XLM. */
+export const FRIENDBOTS = Object.freeze(["https://friendbot.stellar.org/", "https://horizon-testnet.stellar.org/friendbot"]);
 const TIMEOUT_MS = 12_000;
 const POLL_MS = 1000;
 
@@ -56,10 +57,7 @@ export class AnyServer {
   simulateTransaction(transaction) { return this.#ask("simulateTransaction", transaction); }
 
   /** Sending the same signed transaction twice is safe: it can only be applied once. */
-  async sendTransaction(transaction) {
-    const sent = await this.#ask("sendTransaction", transaction);
-    return sent.status === "DUPLICATE" ? { ...sent, status: "PENDING" } : sent;
-  }
+  sendTransaction(transaction) { return this.#ask("sendTransaction", transaction); }
 
   async pollTransaction(hash, { attempts }) {
     for (let n = 1; ; n++) {

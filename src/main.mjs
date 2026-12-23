@@ -4,6 +4,8 @@ import { BUTTON, loadEngine } from "../vendor/engine.mjs";
 import { Claims } from "./claims.mjs";
 import { Input, bindTouchPad } from "./input.mjs";
 import { Renderer } from "./renderer.mjs";
+import { sceneOf } from "./scenery.mjs";
+import { openLevel } from "./run.mjs";
 import { Sound } from "./sound.mjs";
 import { Stage } from "./stage.mjs";
 import { store } from "./store.mjs";
@@ -18,7 +20,7 @@ import { ResultCard } from "./ui/result.mjs";
 
 const REFRESH_MS = 30_000;
 const CARD_DELAY_MS = 650;
-const SPACE_AGAIN_MS = 900; // a jump held or mashed at the flag must not skip the result
+const SPACE_AGAIN_MS = 900; // a jump held or mashed at the lantern must not skip the result
 const PANELS = ["levels", "make", "engine", "how"];
 const claimOver = (claim) => claim.step === "done" || claim.refused !== undefined;
 const LEVEL_ADDRESS = /^C[A-Z2-7]{55}$/;
@@ -34,6 +36,7 @@ class App {
 
   constructor(engine) {
     this.engine = engine;
+    this.touchScreen = false;
     this.sound = new Sound();
     this.hud = new Hud();
     this.world = new World(() => this.#worldChanged());
@@ -61,7 +64,7 @@ class App {
     this.draft = null;
     this.level = level;
     this.lastPlayed = address;
-    this.stage.load(level.bytes, level.record.inputs);
+    this.stage.load(level.bytes, level.record.inputs, sceneOf(level.info.id));
     this.stage.ghostVisible = this.ghostWanted && mine.played(address);
     const url = new URL(location.href);
     url.searchParams.set("level", address);
@@ -90,6 +93,9 @@ class App {
     $("watch").hidden = !stage.ghost?.cleared;
     $("ghost").hidden = !stage.ghost?.cleared;
     this.#showGhostSwitch();
+  }
+  nextLevel() {
+    return this.level && this.world.after(this.level.address);
   }
   retry() {
     clearTimeout(this.#cardTimer);
@@ -152,7 +158,7 @@ class App {
       this.#first = false;
       hud.started();
     }
-    if (stage.phase === "running" && stage.atLockedFlag) hud.needStars();
+    if (stage.phase === "running" && stage.atDarkLantern) hud.needFireflies();
     if (stage.phase === "cleared" && result.showing === "result" && !stage.paused) {
       const pressed = this.input.takeTap() & BUTTON.JUMP;
       const beaten = this.level && stage.attempt.now.tick < this.level.record.ticks;
@@ -275,7 +281,10 @@ class App {
     await chain.fund(creator.address);
     const args = { creator: creator.address, level: bytes, inputs: clear.inputs, pot, duration_ledgers: ledgers };
     say("The contract is replaying your clear and creating the level. About 5 seconds…");
-    const sent = await chain.send("create_level", args, creator);
+    let signed = 0;
+    const sent = await chain.send("create_level", args, creator, () => {
+      if (++signed > 1) say(`The ledger changed while this was on its way, so it is signed and sent again (try ${signed})…`);
+    });
     say("Published. Reading it back from the chain…");
     await this.world.refreshLevel(sent.value);
     this.sound.confirm();
@@ -329,7 +338,7 @@ class App {
     const { bytes, clear, level } = this.#editor;
     if (!clear) return;
     const { showPublish } = await import("./ui/publish.mjs");
-    showPublish(this, { bytes, clear, name: level.name });
+    showPublish(this, { bytes, clear, name: level.name, level: openLevel(bytes) });
     $("make").close();
     $("publish").showModal();
     this.#gate();
@@ -378,6 +387,10 @@ class App {
     };
     return {
       KeyR: inGame(() => this.retry()),
+      KeyN: inGame(() => {
+        const next = this.result.open && this.nextLevel();
+        if (next) this.play(next.address);
+      }),
       KeyG: inGame(() => this.#toggleGhost()),
       KeyV: inGame(() => (this.film.open ? this.stopWatching() : this.watch())),
       KeyM: inGame(() => this.#setMuted(!this.sound.muted)),
@@ -390,18 +403,22 @@ class App {
     $("mute").setAttribute("aria-pressed", String(muted));
   }
   #setDevice(device) {
-    const touch = device === "touch";
+    const touch = device === "touch" || this.touchScreen; // a phone keeps its buttons, whatever else is connected
     if (touch !== document.body.classList.contains("touch")) {
       document.body.classList.toggle("touch", touch);
       $("pad").hidden = !touch;
     }
   }
 
-  /** The film's controls and the touch buttons must not hide the level. */
+  /** The numbers, the film's controls and the touch buttons must not hide the bear. */
   #clearView() {
-    const heights = ["film", "pad"].map((id) => $(id).offsetHeight);
+    const stage = $("stage").getBoundingClientRect();
+    const boxOf = (id) => $(id).getBoundingClientRect();
+    const atTop = [boxOf("hud"), boxOf("tools")].filter(({ height, top }) => height > 0 && top >= stage.top && top < stage.top + stage.height / 3);
+    const top = Math.round(Math.max(...atTop.map(({ bottom }) => bottom - stage.top), 40) + 4);
     const upright = innerHeight > innerWidth;
-    this.renderer.setCovered(this.film.open ? heights[0] + 16 : !heights[1] ? 0 : upright ? heights[1] + 24 : heights[1] / 2);
+    const [film, pad] = [boxOf("film").height, boxOf("pad").height];
+    this.renderer.setCovered({ top, bottom: this.film.open ? film + 16 : upright && pad ? pad + 24 : pad / 2 });
   }
 
   #wire() {
@@ -429,7 +446,8 @@ class App {
       if (event.target.closest("button")) this.sound.press();
     });
     bindTouchPad($("pad"), this.input);
-    if (matchMedia("(pointer: coarse)").matches) this.#setDevice("touch");
+    this.touchScreen = matchMedia("(pointer: coarse)").matches;
+    if (this.touchScreen) this.#setDevice("touch");
     window.addEventListener("pointerdown", (event) => {
       if (event.pointerType === "touch") this.#setDevice("touch");
     });
@@ -437,7 +455,7 @@ class App {
       this.#clearView();
       this.renderer.resize();
     });
-    for (const id of ["game", "film", "pad"]) fit.observe($(id));
+    for (const id of ["game", "film", "pad", "tools"]) fit.observe($(id));
     this.#gate();
   }
 

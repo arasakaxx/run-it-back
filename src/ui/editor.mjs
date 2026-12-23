@@ -1,7 +1,9 @@
 // The level editor: paint tiles, place burrs, try it, undo, save, share as text.
 import { LIMITS, TILE, decodeLevel, encodeLevel, levelFromArt } from "../../vendor/engine.mjs";
 import { paintGround } from "../scenery.mjs";
-import { BEAR, BURR, COLOR, STAR, canvasOf, drawFlag, drawPlank, drawSpikes, drawSpring } from "../sprites.mjs";
+import { BEAR, BURR, COLOR, FIREFLY, canvasOf, drawFirefly, drawLantern, drawPlank, drawSpikes, drawSpring } from "../sprites.mjs";
+import { tieHint } from "../advice.mjs";
+import { openLevel } from "../run.mjs";
 import { fromText, toText } from "../levelfile.mjs";
 import { fromHex, store, toHex } from "../store.mjs";
 import { seconds } from "../text.mjs";
@@ -22,10 +24,10 @@ const TOOLS = [
   { id: "one-way", tile: TILE.ONE_WAY, label: "Plank", icon: picture((c) => drawPlank(c, 0, 5, true, true)) },
   { id: "spike", tile: TILE.SPIKE, label: "Spikes", icon: picture((c) => drawSpikes(c, 0, 0, false)) },
   { id: "spring", tile: TILE.SPRING, label: "Spring", icon: picture((c) => drawSpring(c, 0, 0, 0)) },
-  { id: "star", tile: TILE.STAR, label: "Star", icon: picture((c) => c.drawImage(STAR, 1, 1)) },
+  { id: "star", tile: TILE.STAR, label: "Firefly", icon: picture((c) => c.drawImage(FIREFLY, 3, 3)) },
   { id: "burr", label: "Burr", icon: picture((c) => c.drawImage(BURR[0], -2, -2)) },
   { id: "spawn", tile: TILE.SPAWN, label: "Start", icon: picture((c) => c.drawImage(BEAR.idle, 1, 1, 16, 16, 0, 0, 16, 16)) },
-  { id: "goal", tile: TILE.GOAL, label: "Flag", icon: picture((c) => { c.fillStyle = "#6b8bab"; c.fillRect(0, 0, 30, 32); drawFlag(c, 4, 16, true, 0); }, 30, 32) },
+  { id: "goal", tile: TILE.GOAL, label: "Lantern", icon: picture((c) => drawLantern(c, 2, 5, 0, 0), 20, 22) },
   { id: "erase", tile: TILE.EMPTY, label: "Erase", icon: picture((c) => { c.fillStyle = COLOR.white; c.fillRect(2, 5, 12, 7); c.fillStyle = COLOR.redLight; c.fillRect(2, 5, 5, 7); c.strokeStyle = COLOR.fur; c.strokeRect(1.5, 4.5, 13, 8); }) },
   { id: "hand", label: "Scroll", icon: picture((c) => { c.fillStyle = COLOR.fur; for (const [x, y, w, t] of [[7, 1, 2, 14], [1, 7, 14, 2], [5, 3, 6, 1], [5, 12, 6, 1], [3, 5, 1, 6], [12, 5, 1, 6]]) c.fillRect(x, y, w, t); }) },
 ];
@@ -129,7 +131,7 @@ export class Editor {
     this.#save();
     const { clear, problem } = this;
     this.#say(problem || (clear
-      ? `You cleared this level in ${seconds(clear.ticks)} s. It can be published.`
+      ? `You cleared this level in ${seconds(clear.ticks)} s. It can be published. ${tieHint(this.app.engine, openLevel(this.bytes), clear.inputs) ?? ""}`
       : "Try it: once you clear it yourself, you can publish it."));
     fields.publish.disabled = !clear;
     fields.play.disabled = Boolean(problem);
@@ -152,7 +154,7 @@ export class Editor {
     if (level.tiles[at] === tile) return;
     if (tile === TILE.SPAWN) level.tiles = level.tiles.map((old) => (old === TILE.SPAWN ? TILE.EMPTY : old));
     if (tile === TILE.STAR && level.tiles.filter((old) => old === TILE.STAR).length >= LIMITS.MAX_STARS) {
-      return void this.#say(`A level has at most ${LIMITS.MAX_STARS} stars.`);
+      return void this.#say(`A level has at most ${LIMITS.MAX_STARS} fireflies.`);
     }
     level.tiles[at] = tile;
     this.#dirty = true;
@@ -387,8 +389,8 @@ export class Editor {
       const x = (i % level.width) * TILE_PX;
       const y = Math.floor(i / level.width) * TILE_PX;
       if (tile === TILE.SPRING) drawSpring(context, x, y, 0);
-      if (tile === TILE.STAR) context.drawImage(STAR, x + 1, y + 1);
-      if (tile === TILE.GOAL) drawFlag(context, x, y, true, 0);
+      if (tile === TILE.STAR) drawFirefly(context, x, y, 0, 0);
+      if (tile === TILE.GOAL) drawLantern(context, x, y, 0, 0);
       if (tile === TILE.SPAWN) context.drawImage(BEAR.idle, x - 1, y - 1);
     });
     level.hazards.forEach(({ a, b }, index) => {

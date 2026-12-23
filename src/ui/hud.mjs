@@ -21,7 +21,7 @@ export class Hud {
       : ["Not published"]));
     $("intro-goal").textContent = !level ? ""
       : phase.ended ? `The best time is ${seconds(level.record.ticks)} s. This bounty has ended, but you can still race its ghost.`
-        : `Reach the flag faster than ${seconds(level.record.ticks)} s to win ${xlm(level.info.pot)} test XLM. A contract on Stellar replays your run to check it.`;
+        : `Reach the lantern faster than ${seconds(level.record.ticks)} s to win ${xlm(level.info.pot)} test XLM. A contract on Stellar replays your run to check it.`;
   }
 
   attempt(n, { first, stars, touch, learnt }) {
@@ -33,7 +33,7 @@ export class Hud {
       ? ["Hold jump to jump higher."]
       : [h("kbd", {}, "←"), h("kbd", {}, "→"), " run   ", h("kbd", {}, "Space"), " jump, hold to jump higher"]));
     split.className = "";
-    split.textContent = stars ? `Stars 0 of ${stars}` : "";
+    split.textContent = stars ? `Fireflies 0 of ${stars}` : "";
     this.#splitUntil = 0;
   }
   started() {
@@ -51,10 +51,10 @@ export class Hud {
   }
   star({ taken, total, gap }) {
     split.className = gap === undefined ? "" : gap <= 0 ? "ahead" : "behind";
-    split.textContent = `Star ${taken} of ${total}${gap === undefined ? "" : `, ${gap === 0 ? "level with" : `${seconds(Math.abs(gap))} ${gap < 0 ? "ahead of" : "behind"}`} the record`}`;
+    split.textContent = `Firefly ${taken} of ${total}${gap === undefined ? "" : `, ${gap === 0 ? "level with" : `${seconds(Math.abs(gap))} ${gap < 0 ? "ahead of" : "behind"}`} the record`}`;
   }
-  needStars() {
+  needFireflies() {
     split.className = "behind";
-    split.textContent = "The flag opens once you have every star";
+    split.textContent = "The lantern lights up once you have every firefly";
   }
 }

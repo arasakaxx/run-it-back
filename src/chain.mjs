@@ -3,7 +3,7 @@
 import { ContractCaller, TESTNET, commitmentFor, newSalt } from "../vendor/hub.mjs";
 import { Address, Keypair, TransactionBuilder, contract, hash, scValToNative, xdr } from "../vendor/stellar-sdk.mjs";
 import { deployment, specs } from "../vendor/data.mjs";
-import { AnyServer, FRIENDBOT, OfflineError, sleep } from "./rpc.mjs";
+import { AnyServer, FRIENDBOTS, OfflineError, sleep } from "./rpc.mjs";
 import { store, toHex } from "./store.mjs";
 
 const PAGE = 20; // the hub returns at most this many levels per call
@@ -81,6 +81,11 @@ export class Chain {
     return this.level(deployment.levels[0].address).view("replay_with", { level, inputs });
   }
 
+  /** How many levels, and ticks of their opening records, may be open at once. */
+  async limits() {
+    const { max_open_levels: levels, max_open_ticks: ticks } = await this.hub.view("config");
+    return { levels, ticks };
+  }
   /** The smallest prize the hub accepts for a level cleared in this many ticks, in stroops. */
   async smallestPrize(ticks) {
     return this.hub.view("min_pot", { ticks });
@@ -124,11 +129,14 @@ export class Chain {
   async fund(address) {
     if ((await this.balance(address)) !== null) return;
     let failure;
-    try {
-      const response = await fetch(`${FRIENDBOT}/?addr=${encodeURIComponent(address)}`);
-      if (!response.ok) failure = new Error(`Friendbot, the testnet's free account service, answered ${response.status}`);
-    } catch (error) {
-      failure = new OfflineError(error);
+    for (const friendbot of FRIENDBOTS) {
+      try {
+        const response = await fetch(`${friendbot}?addr=${encodeURIComponent(address)}`);
+        failure = response.ok ? undefined : new Error(`Friendbot, the testnet's free account service, answered ${response.status}`);
+      } catch (error) {
+        failure = new OfflineError(error);
+      }
+      if (!failure) break;
     }
     for (let n = 0; n < 10; n++) {
       if ((await this.balance(address)) !== null) return;

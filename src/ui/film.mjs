@@ -25,7 +25,7 @@ export class Film {
     this.stage.watch(inputs);
     const { film } = this.stage;
     seek.max = film.ticks;
-    $("film-title").textContent = `${whose}: ${seconds(film.ticks)} s, replayed from ${plural(inputs.length, "byte")} of button presses${stored ? " stored on the chain" : ""}.`;
+    $("film-title").textContent = `${whose}: ${seconds(film.ticks)} s, replayed from ${plural(inputs.length, "byte")}${stored ? " on the chain" : " of button presses"}.`;
     panel.hidden = false;
     document.body.classList.add("watching");
     $("hud-attempt").textContent = "Replay";

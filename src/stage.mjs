@@ -29,9 +29,9 @@ export class Stage {
   }
 
   /** Show a level. `ghost` is an input log to race against, if there is one. */
-  load(bytes, ghost) {
+  load(bytes, ghost, scene) {
     this.level = openLevel(bytes);
-    this.renderer.setLevel(this.level);
+    this.renderer.setLevel(this.level, scene);
     this.attempt = new Attempt(this.engine, bytes);
     this.attempts = 1;
     this.setGhost(ghost);
@@ -51,7 +51,7 @@ export class Stage {
     this.attempt.restart();
     this.effects.clear();
     this.phase = "ready";
-    this.renderer.camera.fresh = true;
+    this.renderer.camera.jump();
     this.#clock.reset();
     this.on.attempt();
   }
@@ -63,7 +63,7 @@ export class Stage {
     this.filmSpeed = 1;
     this.phase = "watching";
     this.effects.clear();
-    this.renderer.camera.fresh = true;
+    this.renderer.camera.jump();
   }
   stopWatching() {
     this.film = null;
@@ -77,8 +77,8 @@ export class Stage {
     return this.phase === "watching" ? this.film.around(this.filmTick).before.stars : this.attempt.now.stars;
   }
 
-  /** Standing in the flag with stars still missing. */
-  get atLockedFlag() {
+  /** Standing at the lantern with fireflies still missing. */
+  get atDarkLantern() {
     const { now } = this.attempt;
     const { x, y } = feetOf(now);
     return this.renderer.stars.some((_, n) => !(now.stars & (1 << n))) &&
@@ -130,6 +130,10 @@ export class Stage {
       const star = this.renderer.stars[event.n];
       effects.collected(star.x + 8, star.y + 8);
       sound.star(event.n);
+      if (this.renderer.stars.every((_, n) => state.stars & (1 << n))) {
+        for (const goal of this.renderer.goals) effects.lit(goal.x + 8, goal.y);
+        sound.lit();
+      }
       if (!watching) this.#split(state);
     }
     if (event.type === "dead" || event.type === "timeout") {
@@ -170,7 +174,7 @@ export class Stage {
   seek(tick) {
     this.filmTick = tick;
     this.effects.clear();
-    this.renderer.camera.fresh = true;
+    this.renderer.camera.jump();
   }
 
   #draw(dt) {
@@ -194,7 +198,6 @@ export class Stage {
     const { sim } = watching ? film : attempt;
     renderer.draw({
       starsTaken: now.stars,
-      goalOpen: renderer.stars.every((_, n) => now.stars & (1 << n)),
       hazards: hazardsBetween(sim.hazards(before.tick), sim.hazards(now.tick), fraction),
       hero: phase === "dead" ? null : hero,
       ghosts, effects, time,

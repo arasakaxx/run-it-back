@@ -32,9 +32,26 @@ export class World {
   list() {
     return [...this.levels.values()].sort((a, b) => a.info.id - b.info.id);
   }
-  /** The level to open with: the first one that can still be won. */
+  /** The level to open with: the first open one the visitor has not cleared. */
   first() {
-    return this.list().find((level) => !this.phaseOf(level).ended) ?? this.list()[0];
+    const open = this.list().filter((level) => !this.phaseOf(level).ended);
+    return open.find(({ address }) => !mine.best(address)) ?? open[0] ?? this.list()[0];
+  }
+  /** The level after this one in the hub's order; after the last one, one that is not cleared yet, if any. */
+  after(address) {
+    const list = this.list();
+    const at = list.findIndex((level) => level.address === address);
+    return list[at + 1] ?? list.find((level) => level.address !== address && !mine.best(level.address)) ?? null;
+  }
+  /** How much of the hub's room the open levels take, to compare with its limits. */
+  get inUse() {
+    const open = this.list().filter(({ info }) => !info.settled);
+    return {
+      levels: open.length,
+      ticks: open.reduce((sum, { info }) => sum + info.opening_ticks, 0),
+      finished: open.filter((level) => this.phaseOf(level).ended).length,
+      nextEnd: open.length ? new Date(Math.min(...open.map((level) => this.phaseOf(level).deadline))) : null,
+    };
   }
 
   /** Read everything from the chain. Returns whether it answered. */
