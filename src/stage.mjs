@@ -2,6 +2,7 @@
 import { Attempt, Track, openLevel } from "./run.mjs";
 import { Clock, TICKS_PER_SECOND } from "./clock.mjs";
 import { Effects } from "./effects.mjs";
+import { Guide } from "./guide.mjs";
 import { bearBetween, feetOf, hazardsBetween } from "./renderer.mjs";
 import { poseOf } from "./sprites.mjs";
 
@@ -24,6 +25,7 @@ export class Stage {
     this.effects = new Effects({ calm: matchMedia("(prefers-reduced-motion: reduce)").matches });
     this.paused = false;
     this.ghostVisible = false;
+    this.guided = false; // an arrow helps a visitor who has never cleared this level
     this.beforeTick = null; // tests press keys here, exactly on a tick
     requestAnimationFrame((now) => this.#frame(now));
   }
@@ -33,6 +35,7 @@ export class Stage {
     this.level = openLevel(bytes);
     this.renderer.setLevel(this.level, scene);
     this.attempt = new Attempt(this.engine, bytes);
+    this.guide = new Guide(this.level);
     this.attempts = 1;
     this.setGhost(ghost);
     this.#begin();
@@ -112,6 +115,7 @@ export class Stage {
         this.phase = "running";
       }
       for (const event of this.attempt.tick(buttons)) this.#happened(event, this.attempt.now);
+      this.guide.tick(feetOf(this.attempt.now), this.attempt.now.stars);
       if (!this.attempt.running) return this.#clock.reset();
     }
   }
@@ -201,6 +205,7 @@ export class Stage {
       hazards: hazardsBetween(sim.hazards(before.tick), sim.hazards(now.tick), fraction),
       hero: phase === "dead" ? null : hero,
       ghosts, effects, time,
+      arrow: this.guided && phase === "running" ? this.guide.arrow : null,
     });
   }
 }

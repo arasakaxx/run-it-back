@@ -1,6 +1,6 @@
 // Draws one level on one canvas: whole-number pixel scale, smooth movement.
 import { TILE } from "../vendor/engine.mjs";
-import { BEAR, BURR, COLOR, GHOST, drawFirefly, drawLantern, drawSpring } from "./sprites.mjs";
+import { BEAR, BURR, COLOR, GHOST, drawArrow, drawFirefly, drawLantern, drawSpring } from "./sprites.mjs";
 import { Camera, LOW_SHARE, within } from "./camera.mjs";
 import { Backdrop, MARGIN, paintGround } from "./scenery.mjs";
 
@@ -12,6 +12,9 @@ const WANTED_UPRIGHT = { width: 226, height: 176 }; // a phone held upright: clo
 const WANTED_LOW = { width: 304, height: 215 }; // a phone held sideways: farther, or a drop does not fit
 const LOW_SCREEN = 480; // CSS pixels
 const PLAYER = { width: 10, height: 14 };
+/** From the middle of the bear to the middle of the guide's arrow: past the bear, however it stretches. */
+const ARROW_AWAY = { level: { x: 26, y: 0 }, up: { x: 21, y: 20 } };
+const ARROW_HALF = 6;
 
 export class Renderer {
   constructor(canvas) {
@@ -87,10 +90,10 @@ export class Renderer {
   }
 
   /**
-   * scene: { starsTaken, hazards: [{x, y}], hero, ghosts: [], effects, time }
-   * hero and ghosts: { x, y (feet, art pixels), pose, left, alpha }.
+   * scene: { starsTaken, hazards: [{x, y}], hero, ghosts: [], effects, time, arrow }
+   * hero and ghosts: { x, y (feet, art pixels), pose, left, alpha }. arrow: see guide.mjs.
    */
-  draw({ starsTaken, hazards, hero, ghosts, effects, time }) {
+  draw({ starsTaken, hazards, hero, ghosts, effects, time, arrow }) {
     const { context, camera, scale, view } = this;
     const { shake } = effects;
     // Snapping to screen pixels, not art pixels, keeps slow movement smooth.
@@ -118,6 +121,7 @@ export class Renderer {
     }
     for (const ghost of ghosts) this.#bear(GHOST, ghost, { x: 1, y: 1 }, snap);
     if (hero) this.#bear(BEAR, hero, effects.scale, snap);
+    if (hero && arrow) this.#arrow(hero, arrow, effects.calm ? 0 : Math.sin(time * 5) * 1.5, snap);
     for (const p of effects.particles) {
       context.globalAlpha = Math.min(1, (1 - p.age / p.life) * 2);
       context.fillStyle = p.color;
@@ -135,6 +139,16 @@ export class Renderer {
     context.scale(left ? -stretch.x : stretch.x, stretch.y);
     context.drawImage(frame, -9, -17);
     context.restore();
+  }
+
+  /** Beside the bear, and always below the numbers over the level. `nudge` moves it along its direction. */
+  #arrow(hero, arrow, nudge, snap) {
+    const { context, camera, screen } = this;
+    const away = arrow.up ? ARROW_AWAY.up : ARROW_AWAY.level;
+    const y = Math.max(hero.y - 8 - away.y - (arrow.up ? nudge : 0), camera.y + screen.hud + ARROW_HALF);
+    context.globalAlpha = arrow.alpha;
+    drawArrow(context, snap(hero.x + (arrow.left ? -1 : 1) * (away.x + nudge)), snap(y), arrow);
+    context.globalAlpha = 1;
   }
 
   /** Dotted lines show where each burr is going. */

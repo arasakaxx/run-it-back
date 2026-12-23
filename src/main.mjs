@@ -121,6 +121,7 @@ class App {
     const { stage, level } = this;
     this.#moving = false;
     if (level) this.#syncGhost();
+    stage.guided = level !== null && !mine.best(level.address);
     this.hud.attempt(stage.attempts, {
       first: this.#first && stage.attempts === 1, stars: stage.level.stars.length,
       touch: document.body.classList.contains("touch"), learnt: store.get("learnt", false),
