@@ -402,6 +402,13 @@ class App {
     }
   }
 
+  /** The film's controls and the touch buttons must not hide the level. */
+  #clearView() {
+    const heights = ["film", "pad"].map((id) => $(id).offsetHeight);
+    const upright = innerHeight > innerWidth;
+    this.renderer.setCovered(this.film.open ? heights[0] + 16 : upright && heights[1] ? heights[1] + 24 : 0);
+  }
+
   #wire() {
     for (const element of document.querySelectorAll("[data-open]")) {
       element.addEventListener("click", () => this.openPanel(element.dataset.open));
@@ -427,7 +434,11 @@ class App {
     window.addEventListener("pointerdown", (event) => {
       if (event.pointerType === "touch") this.#setDevice("touch");
     });
-    new ResizeObserver(() => this.renderer.resize()).observe($("game"));
+    const fit = new ResizeObserver(() => {
+      this.#clearView();
+      this.renderer.resize();
+    });
+    for (const id of ["game", "film", "pad"]) fit.observe($(id));
     this.#gate();
   }
 

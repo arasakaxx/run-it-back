@@ -8,11 +8,12 @@ export const MARGIN = Object.freeze({ x: 26, top: 18, bottom: 16 }); // tiles pa
 
 const SKY = ["#38517c", "#44618d", "#54759d", "#6b8bab", "#8aa4b8", "#adbcc0", "#d3cfbd", "#efd6ae", "#f8cf9d"];
 const RANGES = [
-  { base: 0.60, height: 46, color: "#9db0bd", edge: "#c3ccca", seed: 3, speed: 0.06, trees: 0 },
-  { base: 0.72, height: 38, color: "#768fa3", edge: "#8ca3b3", seed: 8, speed: 0.12, trees: 0 },
-  { base: 0.86, height: 30, color: "#54708a", edge: "#66839b", seed: 5, speed: 0.22, trees: 1 },
+  { base: -49, height: 46, color: "#9db0bd", edge: "#c3ccca", seed: 3, speed: 0.06, trees: 0 },
+  { base: -25, height: 38, color: "#768fa3", edge: "#8ca3b3", seed: 8, speed: 0.12, trees: 0 },
+  { base: 4, height: 30, color: "#54708a", edge: "#66839b", seed: 5, speed: 0.22, trees: 1 },
 ];
 const RANGE_WIDTH = 512;
+const BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 
 /** A repeatable number from 0 to 1 for a place. */
 export function noise(x, y, salt = 0) {
@@ -21,24 +22,25 @@ export function noise(x, y, salt = 0) {
   return ((n ^ (n >>> 16)) >>> 0) / 2 ** 32;
 }
 
-/** Sky and mountains for a view of this size, in art pixels. */
+/** Sky and mountains for a view of this size, in art pixels. `horizon` is where they meet the ground. */
 export class Backdrop {
-  constructor(width, height) {
+  constructor(width, height, horizon) {
+    this.horizon = horizon;
     this.width = width;
     this.height = height;
     this.sky = canvasOf(8, height);
     const context = this.sky.getContext("2d");
-    const band = (height * 0.92) / SKY.length;
+    const band = (horizon * 1.09) / SKY.length;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < 8; x++) {
         // Ordered dither between bands keeps the gradient in the pixel style.
-        const dither = (((x * 5 + (y % 4) * 3) % 8) / 8 - 0.5) * 0.7;
+        const dither = (BAYER[y % 4][x % 4] / 16 - 0.5) * 0.6;
         const index = Math.min(SKY.length - 1, Math.max(0, Math.round(y / band - 0.5 + dither)));
         context.fillStyle = SKY[index];
         context.fillRect(x, y, 1, 1);
       }
     }
-    this.ranges = RANGES.map((range) => ({ ...range, canvas: mountains(range, height) }));
+    this.ranges = RANGES.map((range) => ({ ...range, canvas: mountains(range, height, horizon) }));
   }
 
   draw(context, camera) {
@@ -53,7 +55,7 @@ export class Backdrop {
   }
 
   #sun(context) {
-    const [x, y, r] = [Math.round(this.width * 0.74), Math.round(this.height * 0.5), 17];
+    const [x, y, r] = [Math.round(this.width * 0.74), Math.round(this.horizon - 70), 17];
     for (let dy = -r; dy <= r; dy++) {
       const half = Math.round(Math.sqrt(r * r - dy * dy));
       context.fillStyle = dy < 2 ? "#fff1c9" : "#ffe3a8";
@@ -63,14 +65,14 @@ export class Backdrop {
   }
 }
 
-function mountains({ base, height, color, edge, seed, trees }, viewHeight) {
+function mountains({ base, height, color, edge, seed, trees }, viewHeight, horizon) {
   const canvas = canvasOf(RANGE_WIDTH, viewHeight + 60);
   const context = canvas.getContext("2d");
   const wave = (x, turns, phase) => Math.sin((x / RANGE_WIDTH) * Math.PI * 2 * turns + phase);
   for (let x = 0; x < RANGE_WIDTH; x++) {
     const ridge =
       wave(x, 2, seed) * 0.5 + Math.abs(wave(x, 3, seed * 2)) * 0.6 + wave(x, 7, seed * 3) * 0.16 + wave(x, 17, seed) * 0.06;
-    let top = Math.round(viewHeight * base - ridge * height);
+    let top = Math.round(horizon + base - ridge * height);
     if (trees) {
       const cell = Math.floor(x / 7);
       const tall = 5 + Math.floor(noise(cell, seed) * 7);

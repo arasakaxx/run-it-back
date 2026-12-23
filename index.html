@@ -23,13 +23,15 @@
   <button class="logo" id="home" type="button">Run It Back</button>
   <nav aria-label="Pages">
     <button type="button" data-open="levels">Levels</button>
-    <button type="button" data-open="make">Make a level</button>
-    <button type="button" data-open="engine">Engine room</button>
-    <button type="button" data-open="how">How it works</button>
+    <button type="button" data-open="make" aria-label="Make a level">Make<span class="wide-only"> a level</span></button>
+    <button type="button" data-open="engine" aria-label="Engine room">Engine<span class="wide-only"> room</span></button>
+    <button type="button" data-open="how" aria-label="How it works">How<span class="wide-only"> it works</span></button>
   </nav>
   <button type="button" class="pill" id="claim-pill" hidden></button>
   <button type="button" class="plain" id="mute" aria-pressed="false">Sound on</button>
 </header>
+
+<div class="notice" id="notice" role="status" hidden><span></span><button type="button"></button></div>
 
 <main id="stage">
   <canvas id="game" aria-label="The level. Arrow keys move, Space jumps."></canvas>
@@ -50,7 +52,7 @@
   <div class="tools" id="tools">
     <button type="button" id="restart"><kbd>R</kbd> Restart</button>
     <button type="button" id="ghost" aria-pressed="false"><kbd>G</kbd> <span>Ghost off</span></button>
-    <button type="button" id="watch"><kbd>V</kbd> Watch the record</button>
+    <button type="button" id="watch"><kbd>V</kbd> Watch<span class="wide-only"> the record</span></button>
     <button type="button" id="back-to-editor" hidden>Back to the editor</button>
   </div>
 
@@ -71,7 +73,6 @@
   </div>
 
   <section class="card" id="result" hidden aria-live="polite" aria-label="Result"></section>
-  <div class="notice" id="notice" role="status" hidden><span></span><button type="button"></button></div>
 </main>
 
 <dialog class="panel" id="levels" aria-labelledby="levels-title">

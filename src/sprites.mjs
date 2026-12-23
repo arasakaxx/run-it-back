@@ -60,23 +60,23 @@ const HEAD = [
   ".KSKKKKKKKKSK.",
   "..KKKKKKKKKK..",
   ".KKKKKWKKKWKK.",
-  ".KKKKKNKTTNKK.",
-  ".KKKKKKTTNNTK.",
+  ".KKKKKWKKKWKK.",
+  ".KKKKKKTTTNTK.",
   "..KKKKKKTTTK..",
 ];
-const HEAD_BLINK = HEAD.with(4, ".KKKKKKKKKKKK.").with(5, ".KKKKKNKTTNKK.");
-const HEAD_HURT = HEAD.with(4, ".KKKKWKKKWKKK.").with(5, ".KKKKKWKTTWKK.");
+const HEAD_BLINK = HEAD.with(4, ".KKKKKKKKKKKK.").with(5, ".KKKKSSKKKSSK.");
+const HEAD_HURT = HEAD.with(4, ".KKKKWKWKWKWK.").with(5, ".KKKKKWKKKWKK.");
 const TORSO = [
-  "..KKWKKKKKWK..",
-  "..KKKWKKKWKK..",
-  "..KKKKWWWKKK..",
-  "..KKKKKKKKKK..",
+  "..KWWKKKKWWK..",
+  "..KKWWKKWWKK..",
+  "..KKKWWWWKKK..",
+  "..KKKKWWKKKK..",
 ];
 const TORSO_ARMS_UP = [
-  "KKKKWKKKKKWKKK",
-  "KKKKKWKKKWKKKK",
-  "..KKKKWWWKKK..",
-  "..KKKKKKKKKK..",
+  "KKKWWKKKKWWKKK",
+  "KKKKWWKKWWKKKK",
+  "..KKKWWWWKKK..",
+  "..KKKKWWKKKK..",
 ];
 const LEGS = {
   stand: ["..KKKK..KKKK..", "..KKK....KKK.."],
@@ -93,7 +93,7 @@ function bear(head, torso, legs, lift = 0) {
   const context = canvas.getContext("2d");
   paint(context, legs, 1, 14);
   paint(context, torso, 1, 10 - Math.min(lift, 1));
-  if (lift) paint(context, [torso[3]], 1, 13);
+  if (lift) paint(context, ["..KKKKKKKKKK.."], 1, 13);
   paint(context, head, 1, 2 - lift);
   return canvas;
 }
@@ -220,9 +220,9 @@ export function drawFlag(context, x, y, open, time) {
   context.fillRect(x + 3, y - 14, 4, 3);
   if (!open) {
     context.fillStyle = "#8492a3";
-    context.fillRect(x + 6, y - 10, 4, 12);
+    context.fillRect(x + 6, y - 10, 3, 11);
     context.fillStyle = "#5f6d80";
-    context.fillRect(x + 8, y - 9, 2, 12);
+    context.fillRect(x + 9, y - 9, 2, 12);
     return;
   }
   for (let column = 0; column < 14; column++) {
@@ -264,11 +264,4 @@ export function drawPlank(context, x, y, first, last) {
   context.fillRect(x + 7, y + 1, 1, 3);
   if (first) context.fillRect(x + 1, y + 5, 2, 4);
   if (last) context.fillRect(x + 13, y + 5, 2, 4);
-}
-
-/** Three keycap-sized icons in the page (tiles, palette) use the same drawings. */
-export function iconOf(draw, size = 20) {
-  const canvas = canvasOf(size, size);
-  draw(canvas.getContext("2d"));
-  return canvas;
 }

@@ -28,6 +28,8 @@ export class Film {
     $("film-title").textContent = `${whose}: ${seconds(film.ticks)} s. This is the whole run as it is stored on the chain, ${plural(inputs.length, "byte")} of button presses. The bear is replaying it live.`;
     panel.hidden = false;
     document.body.classList.add("watching");
+    $("hud-attempt").textContent = "Replay";
+    $("hud-split").textContent = "";
     this.#speed();
     this.#drawStrip();
   }

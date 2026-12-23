@@ -7,6 +7,8 @@ const TILE_PX = 16;
 const UNIT = 1 / 256; // one subpixel, in art pixels
 /** The part of a level that should fit on screen; the scale is chosen for it. */
 const WANTED_VIEW = { width: 304, height: 176 };
+const WANTED_UPRIGHT = { width: 226, height: 176 }; // a phone held upright: closer, or the cub is tiny
+const LOW_SHARE = 0.62;
 const PLAYER = { width: 10, height: 14 };
 
 export class Renderer {
@@ -14,6 +16,7 @@ export class Renderer {
     this.canvas = canvas;
     this.context = canvas.getContext("2d", { alpha: false });
     this.camera = { x: 0, y: 0, lead: 0, fresh: true };
+    this.covered = 0; // CSS pixels at the bottom of the canvas that lie under controls
     this.resize();
   }
 
@@ -24,16 +27,31 @@ export class Renderer {
     const height = Math.max(1, Math.round(this.canvas.clientHeight * ratio));
     if (this.canvas.width !== width) this.canvas.width = width;
     if (this.canvas.height !== height) this.canvas.height = height;
-    this.scale = Math.max(1, Math.floor(Math.min(width / WANTED_VIEW.width, height / WANTED_VIEW.height)));
+    const wanted = height > width ? WANTED_UPRIGHT : WANTED_VIEW;
+    this.scale = Math.max(1, Math.floor(Math.min(width / wanted.width, height / wanted.height)));
     this.view = { width: width / this.scale, height: height / this.scale };
-    this.backdrop = new Backdrop(Math.ceil(this.view.width), Math.ceil(this.view.height));
+    this.free = this.view.height - (this.covered * ratio) / this.scale;
+    this.#paintBackdrop();
     this.camera.fresh = true;
+  }
+  /** Keep the level clear of controls that cover the bottom of the canvas. */
+  setCovered(pixels) {
+    if (this.covered === pixels) return;
+    this.covered = pixels;
+    this.resize();
+  }
+  /** The mountains stand on the level's ground when the whole height is in view. */
+  #paintBackdrop() {
+    const high = (this.level?.height ?? 10) * TILE_PX;
+    const horizon = high <= this.free ? high - TILE_PX - this.#inside(0, high, this.free, LOW_SHARE) : this.free * 0.84;
+    this.backdrop = new Backdrop(Math.ceil(this.view.width), Math.ceil(this.view.height), Math.round(horizon));
   }
 
   /** `level` as made by openLevel. */
   setLevel(level) {
     this.level = level;
     this.ground = paintGround(level);
+    this.#paintBackdrop();
     const placed = (code) => level.tiles.flatMap((tile, i) =>
       tile === code ? [{ i, x: (i % level.width) * TILE_PX, y: Math.floor(i / level.width) * TILE_PX }] : []);
     this.springs = placed(TILE.SPRING);
@@ -50,7 +68,7 @@ export class Renderer {
     const target = {
       x: this.#inside(hero.x + camera.lead - view.width / 2, level.width * TILE_PX, view.width, 0.5),
       // A level lower than the view stands on the lower part of the screen.
-      y: this.#inside(hero.y - view.height * 0.55, level.height * TILE_PX, view.height, 0.62),
+      y: this.#inside(hero.y - this.free * 0.55, level.height * TILE_PX, this.free, LOW_SHARE),
     };
     camera.x += (target.x - camera.x) * ease(9);
     camera.y += (target.y - camera.y) * ease(7);

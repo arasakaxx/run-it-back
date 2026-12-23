@@ -12,8 +12,8 @@ const EDGE = { x: 1, top: 1, bottom: 1 }; // tiles shown around the level
 const UNDO_STEPS = 200;
 const HANDLE_REACH = 1.6; // half tiles
 
-const picture = (draw) => () => {
-  const canvas = canvasOf(16, 16);
+const picture = (draw, width = 16, height = 16) => () => {
+  const canvas = canvasOf(width, height);
   draw(canvas.getContext("2d"));
   return canvas;
 };
@@ -25,7 +25,7 @@ const TOOLS = [
   { id: "star", tile: TILE.STAR, label: "Star", icon: picture((c) => c.drawImage(STAR, 1, 1)) },
   { id: "burr", label: "Burr", icon: picture((c) => c.drawImage(BURR[0], -2, -2)) },
   { id: "spawn", tile: TILE.SPAWN, label: "Start", icon: picture((c) => c.drawImage(BEAR.idle, 1, 1, 16, 16, 0, 0, 16, 16)) },
-  { id: "goal", tile: TILE.GOAL, label: "Flag", icon: picture((c) => { c.scale(0.6, 0.6); drawFlag(c, 2, 11, true, 0); }) },
+  { id: "goal", tile: TILE.GOAL, label: "Flag", icon: picture((c) => drawFlag(c, 0, 14, true, 0), 22, 30) },
   { id: "erase", tile: TILE.EMPTY, label: "Erase", icon: picture((c) => { c.fillStyle = COLOR.white; c.fillRect(2, 5, 12, 7); c.fillStyle = COLOR.redLight; c.fillRect(2, 5, 5, 7); c.strokeStyle = COLOR.fur; c.strokeRect(1.5, 4.5, 13, 8); }) },
   { id: "hand", label: "Scroll", icon: picture((c) => { c.fillStyle = COLOR.fur; for (const [x, y, w, t] of [[7, 1, 2, 14], [1, 7, 14, 2], [5, 3, 6, 1], [5, 12, 6, 1], [3, 5, 1, 6], [12, 5, 1, 6]]) c.fillRect(x, y, w, t); }) },
 ];
