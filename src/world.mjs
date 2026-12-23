@@ -81,6 +81,14 @@ export class World {
     return this.levels.get(address);
   }
 
+  /** A claim was accepted: show its record at once, before the chain is read again. */
+  taken({ level: address, player, ticks, inputs }) {
+    const level = this.levels.get(address);
+    if (!level || level.record.ticks <= ticks) return; // the chain already said the same, or something newer
+    this.levels.set(address, { ...level, record: { holder: player, ticks, inputs: fromHex(inputs) } });
+    this.onChange();
+  }
+
   /** Where a bounty stands right now, with its dates. */
   phaseOf({ info }) {
     const now = { ledger: this.latest.ledger + (Date.now() - this.latest.at) / 5000, at: Date.now() };
