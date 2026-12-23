@@ -64,9 +64,9 @@ the deadline the pot goes to the record holder, or back to you if nobody beat yo
 
 - **One engine, three homes.** `engine/` is a `no_std`, integer-only simulation at
   60 ticks per second. It is compiled into the browser module (`engine-web/`) and
-  into every level contract (`contracts/level`). [SPEC.md](SPEC.md) defines it
-  exactly: a second implementation, written from SPEC.md alone, agrees on every
-  shared vector and on 4,000 random runs.
+  into the one program that all level contracts run (`contracts/level`).
+  [SPEC.md](SPEC.md) defines it exactly: a second implementation, written from
+  SPEC.md alone, agrees on every shared vector and on 4,000 random runs.
 - **The hub** (`contracts/hub`) creates levels, holds the pots, keeps the records
   and pays out. It cannot be upgraded.
 - **A fleet of levels.** Each level is deployed with an external executable
