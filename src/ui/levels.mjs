@@ -56,10 +56,9 @@ const DOTS = {
 
 /** The level as one block per tile, cut to the shape of its frame. */
 export function miniature({ width, height, tiles, hazards }) {
-  const size = 4;
-  const canvas = canvasOf(44 * size, 19 * size);
+  const canvas = canvasOf(192, 76);
   const context = canvas.getContext("2d");
-  const fit = Math.max(1, Math.min(size, Math.floor(Math.min(canvas.width / width, canvas.height / height))));
+  const fit = Math.max(1, Math.floor(Math.min(canvas.width / width, canvas.height / height)));
   context.translate(Math.floor((canvas.width - width * fit) / 2), canvas.height - height * fit);
   tiles.forEach((tile, i) => {
     if (!DOTS[tile]) return;

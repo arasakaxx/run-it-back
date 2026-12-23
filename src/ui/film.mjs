@@ -21,11 +21,11 @@ export class Film {
     });
     window.addEventListener("resize", () => this.#drawStrip());
   }
-  start(inputs, whose) {
+  start(inputs, whose, stored) {
     this.stage.watch(inputs);
     const { film } = this.stage;
     seek.max = film.ticks;
-    $("film-title").textContent = `${whose}: ${seconds(film.ticks)} s. This is the whole run as it is stored on the chain, ${plural(inputs.length, "byte")} of button presses. The bear is replaying it live.`;
+    $("film-title").textContent = `${whose}: ${seconds(film.ticks)} s, replayed from ${plural(inputs.length, "byte")} of button presses${stored ? " stored on the chain" : ""}.`;
     panel.hidden = false;
     document.body.classList.add("watching");
     $("hud-attempt").textContent = "Replay";

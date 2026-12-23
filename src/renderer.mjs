@@ -9,6 +9,8 @@ const UNIT = 1 / 256; // one subpixel, in art pixels
 const WANTED_VIEW = { width: 304, height: 176 };
 const WANTED_UPRIGHT = { width: 226, height: 176 }; // a phone held upright: closer, or the cub is tiny
 const LOW_SHARE = 0.62;
+const HUD_HEIGHT = 72; // CSS pixels at the top of the canvas that hold the numbers
+const HEADROOM = 34; // art pixels kept above the hero, who may jump out of the top of a level
 const PLAYER = { width: 10, height: 14 };
 
 export class Renderer {
@@ -31,6 +33,7 @@ export class Renderer {
     this.scale = Math.max(1, Math.floor(Math.min(width / wanted.width, height / wanted.height)));
     this.view = { width: width / this.scale, height: height / this.scale };
     this.free = this.view.height - (this.covered * ratio) / this.scale;
+    this.hud = (HUD_HEIGHT * ratio) / this.scale;
     this.#paintBackdrop();
     this.camera.fresh = true;
   }
@@ -68,14 +71,16 @@ export class Renderer {
     const target = {
       x: this.#inside(hero.x + camera.lead - view.width / 2, level.width * TILE_PX, view.width, 0.5),
       // A level lower than the view stands on the lower part of the screen.
-      y: this.#inside(hero.y - this.free * 0.55, level.height * TILE_PX, this.free, LOW_SHARE),
+      y: this.#inside(hero.y - this.free * 0.55, level.height * TILE_PX, this.free, LOW_SHARE, -this.hud),
     };
+    target.y = Math.min(target.y, hero.y - HEADROOM - this.hud);
     camera.x += (target.x - camera.x) * ease(9);
     camera.y += (target.y - camera.y) * ease(7);
     camera.fresh = false;
   }
-  #inside(at, size, view, share) {
-    return size <= view ? (size - view) * share : Math.min(Math.max(at, 0), size - view);
+  /** Keep `at` within a level of this size; one smaller than the view stays put. */
+  #inside(at, size, view, share, lowest = 0) {
+    return size <= view ? (size - view) * share : Math.min(Math.max(at, lowest), size - view);
   }
 
   /**

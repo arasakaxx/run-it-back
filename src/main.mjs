@@ -176,7 +176,7 @@ class App {
     clearTimeout(this.#cardTimer);
     this.result.close();
     const whose = this.level ? `The record by ${this.who(this.level.record.holder)}` : "Your clear";
-    this.film.start(this.stage.ghost.inputs, whose);
+    this.film.start(this.stage.ghost.inputs, whose, this.level !== null);
     this.#gate();
   }
   stopWatching() {
