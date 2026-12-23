@@ -39,7 +39,7 @@ function row(app, level) {
       h("p", {}, h("b", {}, `${xlm(info.pot)} XLM`), phase.settled
         ? ` was paid to ${by}. Final time ${seconds(record.ticks)} s.`
         : phase.ended ? ` goes to ${by}, with ${seconds(record.ticks)} s.`
-          : ` for the fastest run. Time to beat: ${seconds(record.ticks)} s, ${unbeaten ? "set by its creator" : `by ${by}`}.`),
+          : ` for the fastest run. Time to beat: ${seconds(record.ticks)} s, ${unbeaten ? "by its creator" : `by ${by}`}.`),
       h("p", { class: "small" }, phase.ended
         ? `Ended ${dateTime(phase.deadline)}.`
         : phase.claimsClosed

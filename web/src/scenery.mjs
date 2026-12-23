@@ -36,7 +36,7 @@ const SCENES = [
 const WALK = [0, 0, 1, 1, 2, 2, 2, 3];
 /** The time of night for the hub's n-th level: every eight levels are one night. */
 export const sceneOf = (id) => WALK[id % WALK.length];
-export const skyColor = (scene) => SCENES[scene].sky[4];
+export const skyColor = (scene) => SCENES[scene].sky[6];
 
 /** Shapes of the ranges: `base` is relative to the horizon. */
 const RANGES = [

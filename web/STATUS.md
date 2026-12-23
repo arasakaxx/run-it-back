@@ -4,14 +4,16 @@ Last updated 2026-12-23. "Verified" means the command was run and passed on this
 
 | Part | State | Verified with |
 |---|---|---|
-| Playable before any network answer, dying and restarting, ghost | done | `npm run test:web` |
+| Playable before any network answer; dying, restarting, ghost | done | `npm run test:web` |
+| All eight levels playable and led through in order without the chain, progress kept in the browser | done | `npm run test:web` |
+| The bear stays in the clear part of the picture through every level's opening and best run, on a desktop, a phone upright and a phone sideways, and a landing is in view before the bear gets there | done | `npm run test:web` (every drawn frame), `npm test` (camera alone) |
 | A clear typed with real key events equals the engine's own replay | done | `npm run test:web` |
 | Result card, free on-chain check, claim, resume after the tab was closed | done, on testnet | `npm run test:web -- --live`, links in [EVIDENCE-web.md](EVIDENCE-web.md) |
 | Watching the record | done | `npm run test:web` |
-| Levels, engine room, how it works | done | both |
-| Editor: draw, undo, test-play, files, publish, pay out | done, on testnet | both |
-| Phone upright and sideways, touch buttons | done in emulation, **not on a real phone** | `npm run test:web` |
-| Claims, RPC fallback, clock, level files without a browser | done | `npm test` (`tests/web.test.mjs`) |
+| Editor: draw, undo, test-play, files; the hint about ties; the smallest prize; publish; pay out | done, on testnet | both |
+| What the page says when the hub is full | text and rule tested, never met on testnet | `npm test` |
+| Phone layouts and touch buttons | done in emulation, **not on a real phone** | `npm run test:web` |
+| Claims, RPC fallback, clock, level files, server start | done | `npm test` (`tests/web.test.mjs`) |
 | `web/vendor/` matches the repository | done | `npm run build:web -- --check` |
 
 ## How it is built
@@ -24,15 +26,24 @@ Last updated 2026-12-23. "Verified" means the command was run and passed on this
   the chain answers, and in offline play, always with its date.
 - `pixel.ttf` and `icon.png` come from `tools/make-font.mjs` and `tools/make-icon.mjs`. All art, the font and all
   sounds are made by code in this folder.
+- The engine's "goal" and "star" tiles are drawn as a lantern and fireflies. The time of night follows the level's
+  place on the hub, eight levels to a night.
 
 **After every new deployment** (new `deployment.json`): `npm run snapshot:web && npm run build:web`. The check
 fails if the snapshot is from another hub.
 
+## Clips for a video
+
+`node web/tools/capture.mjs` lists the scenarios; add a name, or `all`. It records the real page in real time at
+1920x1080, with the game's own sound, to `web/clips/` (ignored by git), and needs ffmpeg. The play in the clips is
+recorded runs pressed as key events, not a person.
+
 ## Not verified, not done
 
-- Nobody has listened to the sounds. They were written as low, soft tones and only checked for running without errors.
-- Nobody has played it by hand yet. The feel was built by rule and looked at in screenshots.
-- No real phone, no Firefox. WebKit was started once by hand: it plays, reads the chain and opens the editor.
+- Nobody has listened to the sounds. They were written as low, soft tones and only measured.
+- Nobody has played it by hand yet. The feel was built by rule and looked at in pictures.
+- No real phone, no Firefox. WebKit was started once by hand, before the eight levels: it played, read the chain
+  and opened the editor.
 - No wallet connection: the page uses a throwaway testnet account whose key is in localStorage.
 - English only.
 - Level names are shown as their creators wrote them, without moderation.
