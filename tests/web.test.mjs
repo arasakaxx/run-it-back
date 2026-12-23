@@ -162,8 +162,9 @@ const NO_LOCKS = { locks: null };
  * A hub and a network that behave as the real ones do. `lose` is a transaction
  * that lands although its answer never comes back; `die` is one after whose
  * signing the page goes away: `died` resolves, and it lands only afterwards.
+ * `overtake(hub)` runs once, between signing the first reveal and its ledger.
  */
-function fakeChain({ record = { holder: "creator", ticks: 150, inputs: [0] }, commitRefusal, lose, die } = {}) {
+function fakeChain({ record = { holder: "creator", ticks: 150, inputs: [0] }, commitRefusal, lose, die, overtake } = {}) {
   const hub = { record, commitment: undefined, ledger: 10 };
   const sent = [];
   const outcomes = new Map();
@@ -204,7 +205,16 @@ function fakeChain({ record = { holder: "creator", ticks: 150, inputs: [0] }, co
         landed(() => apply(method, args, txHash));
         return new Promise(() => {}); // the page is gone
       }
-      const value = apply(method, args, txHash);
+      if (method === "reveal" && overtake) {
+        overtake(hub);
+        overtake = undefined;
+      }
+      let value;
+      try {
+        value = apply(method, args, txHash);
+      } catch (error) {
+        throw Object.assign(error, { txHash }); // it is in a ledger, as a failure
+      }
       if (lose === method) {
         lose = undefined;
         throw Object.assign(new Error("Stellar testnet did not answer"), { offline: true });
@@ -283,6 +293,37 @@ test("a reveal that never got into a ledger is sent again, and only the one that
   assert.deepEqual(sent, ["commit", "reveal", "reveal"]);
   assert.equal(claim.step, "done");
   assert.equal(claim.revealTx, "tx-reveal-2");
+});
+
+const RIVAL = { holder: "rival", ticks: 90, inputs: [7] };
+
+test("a reveal that never got into a ledger is not linked when a rival has won in the meantime", async () => {
+  const store = memoryStore();
+  const { sent, hub, died, tools } = fakeChain({ die: "reveal" });
+  void new Claims({ store, ...NO_LOCKS }).start(RUN, tools);
+  await died; // and it never lands
+  assert.equal(store.get("claims").L.revealTx, "tx-reveal-1", "saved before it was sent");
+  hub.record = RIVAL;
+  const claim = await new Claims({ store, ...NO_LOCKS }).carryOn("L", tools);
+  assert.deepEqual([claim.refused, claim.revealTx], [13, undefined]);
+  assert.equal(store.get("claims").L.revealTx, undefined);
+  assert.deepEqual(sent, ["commit", "reveal"]);
+});
+
+test("a reveal that failed on the ledger is not linked as the replay", async () => {
+  const { sent, tools } = fakeChain({ overtake: (hub) => { hub.record = RIVAL; } });
+  const claim = await new Claims({ store: memoryStore(), ...NO_LOCKS }).start(RUN, tools);
+  assert.deepEqual(sent, ["commit", "reveal"]);
+  assert.deepEqual([claim.refused, claim.commitTx, claim.revealTx], [13, "tx-commit-0", undefined]);
+});
+
+test("a sealed run that is gone when its reveal lands is sealed again", async () => {
+  const { sent, hub, tools } = fakeChain({ overtake: (one) => { one.commitment = undefined; } });
+  const claim = await new Claims({ store: memoryStore(), ...NO_LOCKS }).start(RUN, tools);
+  assert.deepEqual(sent, ["commit", "reveal", "commit", "reveal"]);
+  assert.equal(claim.step, "done");
+  assert.equal(hub.record.holder, ME);
+  assert.deepEqual([claim.commitTx, claim.revealTx], ["tx-commit-2", "tx-reveal-3"]);
 });
 
 test("a claim that cannot win ends with the reason, and sends nothing more", async () => {
