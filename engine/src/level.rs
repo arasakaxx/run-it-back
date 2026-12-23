@@ -1,5 +1,7 @@
 //! The binary level format and its strict validation. See SPEC.md section 2.
 
+use core::num::NonZeroU32;
+
 use crate::constants::{HAZARD_UNIT, MAX_TICKS};
 use crate::Error;
 
@@ -33,34 +35,84 @@ pub mod tile {
 }
 
 /// A hazard that moves in a straight line from A to B and back.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hazard {
-    ax: i32,
-    ay: i32,
-    dx: i32,
-    dy: i32,
-    period: u32,
-    half: i32,
+    x: Axis,
+    y: Axis,
+    period: NonZeroU32,
+    half: NonZeroU32,
     phase: u32,
 }
 
-impl Hazard {
-    /// Centre of the hazard, in subpixels, at `tick`. A pure function of the tick.
+/// One coordinate of a hazard's path. The distance is kept without its sign
+/// because dividing unsigned numbers by a non-zero one needs no checks, and
+/// this is the hottest arithmetic in the engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Axis {
+    from: i32,
+    distance: u32,
+    backwards: bool,
+}
+
+impl Axis {
+    fn new(from: u8, to: u8) -> Self {
+        let unit = |v: u8| i32::from(v).wrapping_mul(HAZARD_UNIT);
+        Axis {
+            from: unit(from),
+            distance: unit(to.abs_diff(from)) as u32,
+            backwards: to < from,
+        }
+    }
+
+    /// The point `part / whole` of the way along.
     #[inline]
-    pub fn position(&self, tick: u32) -> (i32, i32) {
-        let t = tick
-            .wrapping_add(self.phase)
-            .checked_rem(self.period)
-            .unwrap_or(0) as i32;
-        let up = if t <= self.half {
-            t
+    fn at(&self, part: u32, whole: NonZeroU32) -> i32 {
+        let moved = (self.distance.wrapping_mul(part) / whole) as i32;
+        if self.backwards {
+            self.from.wrapping_sub(moved)
         } else {
-            (self.period as i32).wrapping_sub(t)
-        };
-        let along = |start: i32, delta: i32| {
-            start.wrapping_add(delta.wrapping_mul(up).checked_div(self.half).unwrap_or(0))
-        };
-        (along(self.ax, self.dx), along(self.ay, self.dy))
+            self.from.wrapping_add(moved)
+        }
+    }
+}
+
+impl Hazard {
+    const NONE: Hazard = Hazard {
+        x: Axis {
+            from: 0,
+            distance: 0,
+            backwards: false,
+        },
+        y: Axis {
+            from: 0,
+            distance: 0,
+            backwards: false,
+        },
+        period: NonZeroU32::MIN,
+        half: NonZeroU32::MIN,
+        phase: 0,
+    };
+
+    /// How far along its path the hazard is at `tick`, out of `self.half`.
+    #[inline]
+    fn progress(&self, tick: u32) -> u32 {
+        let t = tick.wrapping_add(self.phase) % self.period;
+        t.min(self.period.get().wrapping_sub(t))
+    }
+
+    /// Centre of the hazard, in subpixels, at `tick`. A pure function of the tick.
+    pub fn position(&self, tick: u32) -> (i32, i32) {
+        let along = self.progress(tick);
+        (self.x.at(along, self.half), self.y.at(along, self.half))
+    }
+
+    /// Whether the centre is within `reach` (exclusive) of a point at `tick`.
+    #[inline]
+    pub(crate) fn reaches(&self, tick: u32, point: (i32, i32), reach: (i32, i32)) -> bool {
+        let near = |a: i32, b: i32, limit: i32| a.wrapping_sub(b).wrapping_abs() < limit;
+        let along = self.progress(tick);
+        near(self.x.at(along, self.half), point.0, reach.0)
+            && near(self.y.at(along, self.half), point.1, reach.1)
     }
 
     fn parse(bytes: &[u8; HAZARD_BYTES], width: usize, height: usize) -> Result<Self, Error> {
@@ -69,18 +121,19 @@ impl Hazard {
         let in_y = |v: u8| usize::from(v) <= height.wrapping_mul(2);
         let period = u32::from(u16::from_le_bytes([p0, p1]));
         let phase = u32::from(u16::from_le_bytes([f0, f1]));
-        let period_ok = (2..=MAX_TICKS).contains(&period) && period & 1 == 0;
-        if !(in_x(ax) && in_x(bx) && in_y(ay) && in_y(by) && period_ok && phase < period) {
+        if !(in_x(ax) && in_x(bx) && in_y(ay) && in_y(by))
+            || period & 1 != 0
+            || period > MAX_TICKS
+            || phase >= period
+        {
             return Err(Error::BadHazard);
         }
-        let unit = |v: u8| i32::from(v).wrapping_mul(HAZARD_UNIT);
         Ok(Hazard {
-            ax: unit(ax),
-            ay: unit(ay),
-            dx: unit(bx).wrapping_sub(unit(ax)),
-            dy: unit(by).wrapping_sub(unit(ay)),
-            period,
-            half: (period >> 1) as i32,
+            x: Axis::new(ax, bx),
+            y: Axis::new(ay, by),
+            // An even period above `phase >= 0` is at least 2.
+            period: NonZeroU32::new(period).ok_or(Error::BadHazard)?,
+            half: NonZeroU32::new(period >> 1).ok_or(Error::BadHazard)?,
             phase,
         })
     }
@@ -138,7 +191,7 @@ impl<'a> Level<'a> {
             return Err(Error::LevelLength);
         }
 
-        let mut hazards = [Hazard::default(); MAX_HAZARDS];
+        let mut hazards = [Hazard::NONE; MAX_HAZARDS];
         let (raw_hazards, _) = hazard_bytes.as_chunks::<HAZARD_BYTES>();
         for (slot, raw) in hazards.iter_mut().zip(raw_hazards) {
             *slot = Hazard::parse(raw, width, height)?;

@@ -382,15 +382,16 @@ impl State {
     /// Phase 7: moving hazards.
     #[inline]
     fn meet_hazards(&mut self, level: &Level) {
-        let centre_x = self.x.wrapping_add(PLAYER_W >> 1);
-        let centre_y = self.y.wrapping_add(PLAYER_H >> 1);
-        let reach_x = (PLAYER_W >> 1).wrapping_add(HAZARD_HALF);
-        let reach_y = (PLAYER_H >> 1).wrapping_add(HAZARD_HALF);
+        let centre = (
+            self.x.wrapping_add(PLAYER_W >> 1),
+            self.y.wrapping_add(PLAYER_H >> 1),
+        );
+        let reach = (
+            (PLAYER_W >> 1).wrapping_add(HAZARD_HALF),
+            (PLAYER_H >> 1).wrapping_add(HAZARD_HALF),
+        );
         for hazard in level.hazards() {
-            let (x, y) = hazard.position(self.tick);
-            if centre_x.wrapping_sub(x).wrapping_abs() < reach_x
-                && centre_y.wrapping_sub(y).wrapping_abs() < reach_y
-            {
+            if hazard.reaches(self.tick, centre, reach) {
                 self.death = Death::Hazard as u8;
             }
         }

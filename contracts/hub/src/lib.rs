@@ -56,6 +56,7 @@ impl Hub {
         engine_wasm_hash: BytesN<32>,
         timelock_ledgers: u32,
         max_open_levels: u32,
+        max_open_ticks: u32,
     ) {
         let store = Store::new(&env);
         store.set_config(&Config {
@@ -63,6 +64,7 @@ impl Hub {
             token,
             timelock_ledgers,
             max_open_levels,
+            max_open_ticks,
         });
         env.executable_refs()
             .set(&engine_tag(&env), &engine_wasm_hash);
@@ -90,8 +92,8 @@ impl Hub {
         if !(MIN_DURATION..=MAX_DURATION).contains(&duration_ledgers) {
             return Err(Error::BadDuration);
         }
-        let mut open = store.open_levels();
-        if open.len() >= config.max_open_levels {
+        let mut open = store.open();
+        if open.levels.len() >= config.max_open_levels {
             return Err(Error::TooManyOpenLevels);
         }
 
@@ -100,6 +102,11 @@ impl Hub {
         let outcome = replay(&env, &address, &inputs)?;
         if !outcome.cleared {
             return Err(Error::NotCleared);
+        }
+        open.levels.push_back(address.clone());
+        open.ticks += outcome.ticks;
+        if open.ticks > config.max_open_ticks {
+            return Err(Error::TooManyOpenTicks);
         }
 
         let now = env.ledger().sequence();
@@ -112,6 +119,7 @@ impl Hub {
             deadline,
             id,
             level_hash: env.crypto().sha256(&level).to_bytes(),
+            opening_ticks: outcome.ticks,
             pot,
             settled: false,
         };
@@ -122,8 +130,7 @@ impl Hub {
             state_hash: outcome.state_hash,
             ticks: outcome.ticks,
         };
-        open.push_back(address.clone());
-        store.set_open_levels(&open);
+        store.set_open(&open);
         store.add_level(&info);
         store.set_record(&address, &record);
         store.extend_level(&info);
@@ -252,11 +259,12 @@ impl Hub {
 
         info.settled = true;
         store.set_level(&info);
-        let mut open = store.open_levels();
-        if let Some(index) = open.first_index_of(&level) {
-            open.remove(index);
+        let mut open = store.open();
+        if let Some(index) = open.levels.first_index_of(&level) {
+            open.levels.remove(index);
+            open.ticks -= info.opening_ticks;
         }
-        store.set_open_levels(&open);
+        store.set_open(&open);
         store.extend_level(&info);
 
         TokenClient::new(&env, &store.config().token).transfer(
@@ -325,7 +333,7 @@ impl Hub {
         env.executable_refs()
             .set(&engine_tag(&env), &pending.wasm_hash);
 
-        let open = store.open_levels();
+        let open = store.open().levels;
         for level in open.iter() {
             if !still_stands(&env, &store, &level)? {
                 return Err(Error::EngineBreaksRecord);
@@ -379,7 +387,7 @@ impl Hub {
 
     /// Levels whose pot has not been paid out.
     pub fn open_levels(env: Env) -> Vec<Address> {
-        Store::new(&env).open_levels()
+        Store::new(&env).open().levels
     }
 
     pub fn level_info(env: Env, level: Address) -> Result<LevelInfo, Error> {
@@ -406,15 +414,13 @@ fn engine_tag(env: &Env) -> String {
 fn deploy_level(env: &Env, id: u32, level: &Bytes) -> Address {
     let mut salt = [0u8; 32];
     salt[28..].copy_from_slice(&id.to_be_bytes());
-    env.deployer()
-        .with_current_contract(salt)
-        .deploy_contract(
-            ContractExecutable::ExternalRef(ContractExecutableRef {
-                owner: env.current_contract_address(),
-                tag: engine_tag(env),
-            }),
-            (level.clone(),),
-        )
+    env.deployer().with_current_contract(salt).deploy_contract(
+        ContractExecutable::ExternalRef(ContractExecutableRef {
+            owner: env.current_contract_address(),
+            tag: engine_tag(env),
+        }),
+        (level.clone(),),
+    )
 }
 
 /// Ask a level to replay a run. Any failure in there is one error out here.

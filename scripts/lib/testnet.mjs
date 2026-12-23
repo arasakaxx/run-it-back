@@ -16,10 +16,12 @@ export const server = new rpc.Server(network.rpcUrl);
 export const XLM_CONTRACT = Asset.native().contractId(Networks.TESTNET);
 export const XLM = 10_000_000n;
 /**
- * Levels that may be open at once. Every one of them is replayed inside the
- * upgrade transaction; README.md has the measurement behind this number.
+ * How much may be open at once: levels, and ticks of their opening records
+ * together. An upgrade replays all of them in one transaction, and
+ * contracts/hub/tests/gate_cost.rs measures that these limits make it fit.
  */
-export const MAX_OPEN_LEVELS = 12;
+export const MAX_OPEN_LEVELS = 40;
+export const MAX_OPEN_TICKS = 21_600;
 
 export const hubSpec = readSpec(readWasm("hub"));
 export const levelSpec = readSpec(readWasm("level_v1"));
@@ -96,6 +98,7 @@ export async function createHub({ admin, engineHash, hubHash, timelock }) {
       engine_wasm_hash: engineHash,
       timelock_ledgers: timelock,
       max_open_levels: MAX_OPEN_LEVELS,
+      max_open_ticks: MAX_OPEN_TICKS,
     }),
   });
   const { txHash, response } = await sendOperation(operation, admin.signer);

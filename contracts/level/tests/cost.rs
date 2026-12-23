@@ -35,7 +35,11 @@ fn a_full_length_run_stays_far_below_the_transaction_limit() {
         let cpu = env.cost_estimate().resources().instructions;
         most = most.max(cpu);
         if !name.starts_with("random") || outcome.ticks > 3_000 {
-            println!("{name:14} {:5} ticks {:6.2}M instructions", outcome.ticks, cpu as f64 / 1e6);
+            println!(
+                "{name:14} {:5} ticks {:6.2}M instructions",
+                outcome.ticks,
+                cpu as f64 / 1e6
+            );
         }
     }
     assert!(most < 100_000_000, "{most}");

@@ -20,6 +20,7 @@ pub const POT: i128 = 50 * XLM;
 pub const DURATION: u32 = 400;
 pub const TIMELOCK: u32 = 100;
 pub const MAX_OPEN: u32 = 4;
+pub const MAX_TICKS: u32 = 2_000;
 
 pub const RIGHT: u8 = 2;
 pub const JUMP: u8 = 4;
@@ -34,17 +35,18 @@ pub struct World {
 
 impl World {
     pub fn new() -> Self {
-        Self::with(MAX_OPEN, |env, args| env.register(Hub, args))
+        Self::with(MAX_OPEN, MAX_TICKS, |env, args| env.register(Hub, args))
     }
 
     /// The hub as Wasm too, for measuring cost.
-    pub fn metered(max_open: u32) -> Self {
-        Self::with(max_open, |env, args| env.register(HUB, args))
+    pub fn metered(max_open: u32, max_ticks: u32) -> Self {
+        Self::with(max_open, max_ticks, |env, args| env.register(HUB, args))
     }
 
     fn with(
         max_open: u32,
-        register: impl Fn(&Env, (Address, Address, BytesN<32>, u32, u32)) -> Address,
+        max_ticks: u32,
+        register: impl Fn(&Env, (Address, Address, BytesN<32>, u32, u32, u32)) -> Address,
     ) -> Self {
         let env = Env::default();
         env.mock_all_auths();
@@ -54,7 +56,14 @@ impl World {
         let asset = env.register_stellar_asset_contract_v2(admin.clone());
         StellarAssetClient::new(&env, &asset.address()).mint(&creator, &(10_000 * XLM));
         let v1 = env.deployer().upload_contract_wasm(ENGINE_V1);
-        let args = (admin.clone(), asset.address(), v1, TIMELOCK, max_open);
+        let args = (
+            admin.clone(),
+            asset.address(),
+            v1,
+            TIMELOCK,
+            max_open,
+            max_ticks,
+        );
         let hub = register(&env, args);
         World {
             hub: HubClient::new(&env, &hub),

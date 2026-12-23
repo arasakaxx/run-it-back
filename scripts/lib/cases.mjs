@@ -1,6 +1,6 @@
 // Deterministic random levels and input logs, plus hand-made ones, for the
 // parity check. The same seed always gives the same cases.
-import { TILE, encodeLevel, levelFromArt } from "../../engine-web/engine.mjs";
+import { BUTTON, STATUS, TILE, encodeLevel, levelFromArt } from "../../engine-web/engine.mjs";
 import { solve } from "../../tools/solver.mjs";
 import { LEVELS } from "../../levels/levels.mjs";
 
@@ -73,26 +73,46 @@ export function clearingCases(engine) {
 }
 
 /**
- * The most expensive run we know how to build: the largest level, eight
- * hazards, a full 3,600 ticks with a different input byte on every tick, and a
- * player who keeps bouncing across star tiles, which are the slowest to check.
+ * The most expensive clear we know how to build: the largest level, eight
+ * hazards that always share the player's column (so both of their coordinates
+ * are computed), a different input byte on every tick, and a player who bounces
+ * across eight star tiles, the slowest tiles to check. One case leaves for the
+ * goal after 58 seconds; the other never leaves and times out at 3,600 ticks.
  */
-export function heaviestCase() {
+export function heaviestCases(engine) {
   const width = 96;
   const rows = Array.from({ length: 24 }, () => ".".repeat(width));
   const put = (y, x, art) => {
     rows[y] = rows[y].slice(0, x) + art + rows[y].slice(x + art.length);
   };
+  for (let y = 17; y < 22; y++) put(y, 40, "#..#");
   for (let y = 18; y < 22; y++) put(y, 40, "#**#");
-  put(17, 40, "#..#");
-  put(22, 40, "#S.#");
+  put(22, 40, "#S....G");
   put(23, 0, "#".repeat(width));
-  put(0, 94, "G");
   const hazards = Array.from({ length: 8 }, (_, i) => ({
-    a: [1 + i, 1], b: [191 - i, 9], period: 3598, phase: 1 + i,
+    a: [84, 9], b: [84, 1 + i], period: 3600, phase: i,
   }));
-  const level = levelFromArt(rows, { name: "Heaviest run, 3600 ticks", hazards });
-  // Alternate the direction every few ticks and mash jump.
-  const inputs = Uint8Array.from({ length: 3600 }, (_, t) => (t % 14 < 7 ? 2 : 1) | (t % 34 < 26 ? 4 : 0));
-  return { name: "heaviest", level, inputs };
+  const level = levelFromArt(rows, { name: "Heaviest run, 60 seconds", hazards });
+
+  const { LEFT, RIGHT, JUMP } = BUTTON;
+  const { TILE: tile } = engine.constants;
+  const play = (name, leaveAt, expected) => {
+    const sim = engine.play(level);
+    const log = [];
+    for (let status = STATUS.RUNNING; status === STATUS.RUNNING; ) {
+      const { x, y } = sim.state;
+      const leaving = log.length > leaveAt;
+      // Drift left and right inside the shaft, and mash jump.
+      const drifting = x > 42.5 * tile || y > 21 * tile || log.length % 14 < 7;
+      const buttons = leaving ? RIGHT : (drifting ? LEFT : RIGHT) | (log.length % 26 < 25 ? JUMP : 0);
+      log.push(buttons);
+      status = sim.step(buttons);
+    }
+    if (sim.state.status !== expected) throw new Error(`${name} no longer ends as intended`);
+    return { name, level, inputs: Uint8Array.from(log) };
+  };
+  return [
+    play("heaviest clear", 3520, STATUS.CLEARED),
+    play("heaviest 3600", Infinity, STATUS.TIMED_OUT),
+  ];
 }

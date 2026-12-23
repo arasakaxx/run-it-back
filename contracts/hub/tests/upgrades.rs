@@ -95,10 +95,7 @@ fn code_that_is_not_an_engine_is_refused() {
 #[test]
 fn the_timelock_holds_and_a_new_proposal_restarts_it() {
     let w = World::new();
-    assert_eq!(
-        w.hub.try_activate_engine(),
-        Err(Ok(Error::NoPendingEngine))
-    );
+    assert_eq!(w.hub.try_activate_engine(), Err(Ok(Error::NoPendingEngine)));
     let v2 = w.upload(ENGINE_V2);
     w.hub.propose_engine(&v2);
     w.wait(TIMELOCK);
@@ -108,10 +105,7 @@ fn the_timelock_holds_and_a_new_proposal_restarts_it() {
     assert_eq!(w.hub.try_activate_engine(), Err(Ok(Error::TimelockActive)));
     w.wait(TIMELOCK);
     assert_eq!(w.hub.activate_engine(), 0);
-    assert_eq!(
-        w.hub.try_activate_engine(),
-        Err(Ok(Error::NoPendingEngine))
-    );
+    assert_eq!(w.hub.try_activate_engine(), Err(Ok(Error::NoPendingEngine)));
 }
 
 #[test]
@@ -119,10 +113,7 @@ fn the_admin_can_cancel_a_proposal() {
     let w = World::new();
     w.propose(ENGINE_V2);
     w.hub.cancel_engine();
-    assert_eq!(
-        w.hub.try_activate_engine(),
-        Err(Ok(Error::NoPendingEngine))
-    );
+    assert_eq!(w.hub.try_activate_engine(), Err(Ok(Error::NoPendingEngine)));
 }
 
 #[test]
@@ -130,9 +121,8 @@ fn an_upgrade_never_moves_funds() {
     let w = World::new();
     let level = w.publish(20);
     w.publish(10);
-    let balances = || {
-        [&w.hub.address, &w.creator, &w.admin, &level].map(|who| w.token.balance(who))
-    };
+    let balances =
+        || [&w.hub.address, &w.creator, &w.admin, &level].map(|who| w.token.balance(who));
     let before = balances();
     assert_eq!(before[0], 2 * POT);
     w.propose(ENGINE_BAD);
@@ -158,7 +148,11 @@ mod hostile {
             env.storage().instance().get(&key).unwrap()
         }
         pub fn replay(env: Env, _inputs: Bytes) -> Result<Outcome, LevelError> {
-            let hub: Address = env.storage().temporary().get(&symbol_short!("hub")).unwrap();
+            let hub: Address = env
+                .storage()
+                .temporary()
+                .get(&symbol_short!("hub"))
+                .unwrap();
             env.invoke_contract::<Address>(
                 &hub,
                 &symbol_short!("settle"),
@@ -222,6 +216,7 @@ fn a_hub_needs_an_uploaded_engine() {
         BytesN::from_array(&w.env, &[1; 32]),
         TIMELOCK,
         MAX_OPEN,
+        MAX_TICKS,
     );
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         HubClient::new(&w.env, &w.env.register(Hub, args)).engine()

@@ -15,7 +15,10 @@ const KEEP_MIN: u32 = 45 * DAY;
 pub struct Config {
     /// May propose and cancel engines. Has no other power.
     pub admin: Address,
+    /// Together these two bound the cost of `activate_engine`, which replays
+    /// every open level in one transaction.
     pub max_open_levels: u32,
+    pub max_open_ticks: u32,
     pub timelock_ledgers: u32,
     /// The token of every pot.
     pub token: Address,
@@ -42,6 +45,8 @@ pub struct LevelInfo {
     pub id: u32,
     /// sha256 of the level bytes.
     pub level_hash: BytesN<32>,
+    /// The creator's own time, the first one to beat.
+    pub opening_ticks: u32,
     pub pot: i128,
     pub settled: bool,
 }
@@ -62,6 +67,16 @@ pub struct Record {
 pub struct Commitment {
     pub hash: BytesN<32>,
     pub ledger: u32,
+}
+
+/// The levels an upgrade has to check.
+#[contracttype]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Open {
+    pub levels: Vec<Address>,
+    /// Sum of their opening times. Records only get shorter, so replaying all
+    /// of them never takes more ticks than this.
+    pub ticks: u32,
 }
 
 #[contracttype]
@@ -106,14 +121,18 @@ impl<'a> Store<'a> {
         self.env.storage().instance().remove(&Key::Pending);
     }
 
-    pub fn open_levels(&self) -> Vec<Address> {
+    pub fn open(&self) -> Open {
+        let none = || Open {
+            levels: vec![self.env],
+            ticks: 0,
+        };
         self.env
             .storage()
             .instance()
             .get(&Key::Open)
-            .unwrap_or(vec![self.env])
+            .unwrap_or_else(none)
     }
-    pub fn set_open_levels(&self, open: &Vec<Address>) {
+    pub fn set_open(&self, open: &Open) {
         self.env.storage().instance().set(&Key::Open, open);
     }
 

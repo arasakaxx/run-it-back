@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { loadEngine } from "../engine-web/engine.mjs";
-import { clearingCases, heaviestCase, randomCases } from "./lib/cases.mjs";
+import { clearingCases, heaviestCases, randomCases } from "./lib/cases.mjs";
 import { pathOf } from "./lib/paths.mjs";
 
 const { values: options } = parseArgs({
@@ -26,7 +26,7 @@ const { values: options } = parseArgs({
 });
 
 const engine = await loadEngine();
-const handmade = [...clearingCases(engine), heaviestCase()];
+const handmade = [...clearingCases(engine), ...heaviestCases(engine)];
 const cases = [...handmade, ...randomCases(Number(options.count))];
 const wasm = cases.map(replayInWasm);
 

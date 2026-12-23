@@ -8,8 +8,8 @@
 
 use core::cell::UnsafeCell;
 use run_it_back_engine::{
-    constants as c, input::MAX_INPUT_BYTES, level::MAX_LEVEL_BYTES, step, validate as check,
-    Error, Level, State,
+    constants as c, input::MAX_INPUT_BYTES, level::MAX_LEVEL_BYTES, step, validate as check, Error,
+    Level, State,
 };
 
 #[cfg(target_arch = "wasm32")]
@@ -113,7 +113,12 @@ pub extern "C" fn constants() -> *const i32 {
 #[no_mangle]
 pub extern "C" fn validate(level_len: usize) -> u32 {
     let level = unsafe { LEVEL.get() };
-    code(level.get(..level_len).ok_or(Error::LevelLength).and_then(check))
+    code(
+        level
+            .get(..level_len)
+            .ok_or(Error::LevelLength)
+            .and_then(check),
+    )
 }
 
 /// Replay the input buffer on the level buffer and fill in the report.

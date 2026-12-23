@@ -15,7 +15,7 @@ export const HUB_ERRORS = Object.freeze({
   5: "NotCleared", 6: "UnknownLevel", 7: "CommitsClosed", 8: "CreatorCannotCompete",
   9: "DeadlinePassed", 10: "NoCommitment", 11: "RevealTooSoon", 12: "CommitmentMismatch",
   13: "NotFaster", 14: "StillOpen", 15: "AlreadySettled", 16: "NoPendingEngine",
-  17: "TimelockActive", 18: "EngineBreaksRecord",
+  17: "TimelockActive", 18: "EngineBreaksRecord", 19: "TooManyOpenTicks",
 });
 
 const TIMEOUT_SECONDS = 60;

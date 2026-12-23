@@ -94,12 +94,17 @@ pub fn replay(level: &[u8], inputs: &[u8]) -> Result<Outcome, Error> {
     let level = Level::parse(level)?;
     input::check(inputs)?;
     let mut state = State::new(&level);
-    'run: for &byte in inputs {
-        let (buttons, ticks) = input::decode(byte);
-        for _ in 0..ticks {
-            if step(&level, &mut state, buttons) != Status::Running {
-                break 'run;
-            }
+    let mut runs = inputs.iter();
+    let (mut buttons, mut left) = (0, 0);
+    // One flat loop: re-entering a nested one costs more than a tick on-chain.
+    loop {
+        if left == 0 {
+            let Some(&byte) = runs.next() else { break };
+            (buttons, left) = input::decode(byte);
+        }
+        left = left.wrapping_sub(1);
+        if step(&level, &mut state, buttons) != Status::Running {
+            break;
         }
     }
     Ok(state.outcome())

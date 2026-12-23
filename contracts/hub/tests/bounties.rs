@@ -23,7 +23,10 @@ fn a_faster_player_wins_the_pot() {
     let player = Address::generate(&w.env);
     w.compete(&player, &level, &run(10));
     let record = w.hub.record(&level);
-    assert_eq!((record.holder, record.ticks), (player.clone(), opening.ticks - 20));
+    assert_eq!(
+        (record.holder, record.ticks),
+        (player.clone(), opening.ticks - 20)
+    );
     assert_eq!(record.inputs, w.bytes(&run(10)));
     assert!(w.hub.verify_record(&level));
 
@@ -84,7 +87,14 @@ fn reading_levels_in_pages() {
 #[test]
 fn every_state_change_emits_an_event() {
     let w = World::new();
-    let hub_events = || w.env.events().all().filter_by_contract(&w.hub.address).events().len();
+    let hub_events = || {
+        w.env
+            .events()
+            .all()
+            .filter_by_contract(&w.hub.address)
+            .events()
+            .len()
+    };
     let level = w.publish(30);
     assert_eq!(hub_events(), 1);
     let player = Address::generate(&w.env);
@@ -105,7 +115,13 @@ fn a_level_its_creator_cannot_clear_is_refused() {
     let w = World::new();
     let publish = |level: &[u8], inputs: &[u8]| {
         w.hub
-            .try_create_level(&w.creator, &w.bytes(level), &w.bytes(inputs), &POT, &DURATION)
+            .try_create_level(
+                &w.creator,
+                &w.bytes(level),
+                &w.bytes(inputs),
+                &POT,
+                &DURATION,
+            )
             .unwrap_err()
             .unwrap()
     };
@@ -132,7 +148,13 @@ fn a_malformed_level_is_refused() {
     bad.pop();
     assert!(w
         .hub
-        .try_create_level(&w.creator, &w.bytes(&bad), &w.bytes(&run(0)), &POT, &DURATION)
+        .try_create_level(
+            &w.creator,
+            &w.bytes(&bad),
+            &w.bytes(&run(0)),
+            &POT,
+            &DURATION
+        )
         .is_err());
     assert_eq!(w.hub.level_count(), 0);
 }
@@ -163,6 +185,28 @@ fn pot_duration_and_slot_limits() {
     w.wait(MIN_DURATION + 1);
     w.hub.settle(&first);
     assert!(publish(POT, DURATION).is_ok());
+}
+
+#[test]
+fn the_open_records_have_a_shared_time_budget() {
+    let w = World::new();
+    let time = MAX_TICKS / 3;
+    let slack = (time - ticks(&run(0))) as usize;
+    let levels = [w.publish(slack), w.publish(slack), w.publish(slack)];
+    let one_more = w.hub.try_create_level(
+        &w.creator,
+        &w.bytes(&level()),
+        &w.bytes(&run(0)),
+        &POT,
+        &DURATION,
+    );
+    assert_eq!(one_more.unwrap_err().ok(), Some(Error::TooManyOpenTicks));
+    // Settling gives the time back, whatever the record is by then.
+    let player = Address::generate(&w.env);
+    w.compete(&player, &levels[0], &run(0));
+    w.wait(DURATION);
+    w.hub.settle(&levels[0]);
+    w.publish(slack);
 }
 
 // --- competing -----------------------------------------------------------
@@ -329,7 +373,10 @@ fn unknown_levels_are_refused_everywhere() {
     assert_eq!(w.hub.try_settle(&stranger).unwrap_err().ok(), unknown);
     assert_eq!(w.hub.try_record(&stranger).unwrap_err().ok(), unknown);
     assert_eq!(w.hub.try_level_info(&stranger).unwrap_err().ok(), unknown);
-    assert_eq!(w.hub.try_verify_record(&stranger).unwrap_err().ok(), unknown);
+    assert_eq!(
+        w.hub.try_verify_record(&stranger).unwrap_err().ok(),
+        unknown
+    );
     let commit = w.hub.try_commit(&w.creator, &stranger, &w.salt(0));
     assert_eq!(commit.unwrap_err().ok(), unknown);
 }
@@ -346,7 +393,10 @@ fn nobody_can_act_for_someone_else() {
 
     w.env.set_auths(&[]);
     let (l, r) = (w.bytes(&common::level()), w.bytes(&run(0)));
-    assert!(w.hub.try_create_level(&w.creator, &l, &r, &POT, &DURATION).is_err());
+    assert!(w
+        .hub
+        .try_create_level(&w.creator, &l, &r, &POT, &DURATION)
+        .is_err());
     assert!(w.hub.try_commit(&player, &level, &w.salt(0)).is_err());
     assert!(w.hub.try_reveal(&player, &level, &r, &w.salt(7)).is_err());
     assert!(w.hub.try_propose_engine(&w.salt(0)).is_err());

@@ -40,4 +40,7 @@ pub enum Error {
     TimelockActive = 17,
     /// The proposed engine changes an open level or its record.
     EngineBreaksRecord = 18,
+    /// The open levels' opening records together would take too long to replay
+    /// in one upgrade; publish a shorter clear or settle a finished level.
+    TooManyOpenTicks = 19,
 }
