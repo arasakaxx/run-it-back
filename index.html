@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Run It Back: speedrun bounties, replayed by the chain</title>
+<meta name="description" content="Beat a player-made level faster than its record and a Stellar testnet contract replays your run to prove it.">
+<meta name="theme-color" content="#38517c">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://soroban-testnet.stellar.org https://rpc.ankr.com https://soroban-rpc.testnet.stellar.gateway.fm https://friendbot.stellar.org; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="icon.png" type="image/png">
+<link rel="preload" href="pixel.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="vendor/engine.wasm" as="fetch" type="application/wasm" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="vendor/engine.mjs">
+<link rel="modulepreload" href="vendor/data.mjs">
+<link rel="modulepreload" href="src/stage.mjs">
+<link rel="modulepreload" href="src/renderer.mjs">
+<link rel="modulepreload" href="src/sprites.mjs">
+<script type="module" src="src/main.mjs"></script>
+</head>
+<body>
+<header class="bar">
+  <button class="logo" id="home" type="button">Run It Back</button>
+  <nav aria-label="Pages">
+    <button type="button" data-open="levels">Levels</button>
+    <button type="button" data-open="make">Make a level</button>
+    <button type="button" data-open="engine">Engine room</button>
+    <button type="button" data-open="how">How it works</button>
+  </nav>
+  <button type="button" class="pill" id="claim-pill" hidden></button>
+  <button type="button" class="plain" id="mute" aria-pressed="false">Sound on</button>
+</header>
+
+<main id="stage">
+  <canvas id="game" aria-label="The level. Arrow keys move, Space jumps."></canvas>
+
+  <div class="hud" aria-hidden="true">
+    <div class="hud-left"><b id="hud-name"></b><span id="hud-attempt"></span></div>
+    <div class="hud-time"><b id="hud-time">0.000</b><span id="hud-split"></span></div>
+    <div class="hud-right"><b id="hud-record"></b><span id="hud-prize"></span></div>
+  </div>
+
+  <div class="intro" id="intro">
+    <h1>Run It Back</h1>
+    <p id="intro-goal"></p>
+  </div>
+  <p class="keys" id="keys"></p>
+  <p class="death" id="death" role="status"></p>
+
+  <div class="tools" id="tools">
+    <button type="button" id="restart"><kbd>R</kbd> Restart</button>
+    <button type="button" id="ghost" aria-pressed="false"><kbd>G</kbd> <span>Ghost off</span></button>
+    <button type="button" id="watch"><kbd>V</kbd> Watch the record</button>
+    <button type="button" id="back-to-editor" hidden>Back to the editor</button>
+  </div>
+
+  <section class="film" id="film" hidden aria-label="Replay">
+    <p id="film-title"></p>
+    <canvas id="film-strip" height="28" aria-hidden="true"></canvas>
+    <input type="range" id="film-seek" min="0" value="0" aria-label="Position in the run">
+    <div class="film-row">
+      <span class="film-keys" aria-hidden="true"><i data-key="1">←</i><i data-key="4">Jump</i><i data-key="2">→</i></span>
+      <button type="button" id="film-speed">Speed 1×</button>
+      <button type="button" class="main" id="film-done">Race it</button>
+    </div>
+  </section>
+
+  <div class="pad" id="pad" hidden>
+    <div><button type="button" data-button="left" aria-label="Left">←</button><button type="button" data-button="right" aria-label="Right">→</button></div>
+    <button type="button" data-button="jump" aria-label="Jump">Jump</button>
+  </div>
+
+  <section class="card" id="result" hidden aria-live="polite" aria-label="Result"></section>
+  <div class="notice" id="notice" role="status" hidden><span></span><button type="button"></button></div>
+</main>
+
+<dialog class="panel" id="levels" aria-labelledby="levels-title">
+  <header><h2 id="levels-title">Levels</h2><button type="button" class="close" data-close>Close</button></header>
+  <p id="levels-note"></p>
+  <ul class="level-list" id="level-list"></ul>
+</dialog>
+
+<dialog class="panel wide" id="make" aria-labelledby="make-title">
+  <header><h2 id="make-title">Make a level</h2><button type="button" class="close" data-close>Close</button></header>
+  <div id="editor"></div>
+</dialog>
+
+<dialog class="panel" id="publish" aria-labelledby="publish-title">
+  <header><h2 id="publish-title">Publish your level</h2><button type="button" class="close" data-close>Close</button></header>
+  <div id="publish-body"></div>
+</dialog>
+
+<dialog class="panel" id="engine" aria-labelledby="engine-title">
+  <header><h2 id="engine-title">Engine room</h2><button type="button" class="close" data-close>Close</button></header>
+  <p>The game's physics is a small program, the engine. The same engine runs in your browser and inside every
+  level's contract on Stellar, which is why the contract can check a run by playing it again.</p>
+  <p>All levels share one copy of the engine on the chain, so one transaction can update every level at once. That
+  would be risky if an update could change old results. So the contract tests a new engine before it switches: it
+  replays the standing record of <b>every open level</b> on the new engine, and refuses the update if a single
+  one differs.</p>
+  <div id="engine-now" aria-live="polite"></div>
+  <h3>It has been tried</h3>
+  <p id="engine-history-note"></p>
+  <ol class="history" id="engine-history"></ol>
+  <h3>What this check does not promise</h3>
+  <ul>
+    <li>It does not prove that a new engine is honest. An engine could replay the old records correctly and still
+    accept a fake run later. The person who proposes engines is trusted not to do that; every proposal is public for
+    a waiting period before it can take effect.</li>
+    <li>It checks what the records use, not every possible move. A change that no open record touches would pass.</li>
+    <li>Runs that are sealed but not opened yet, and levels already paid out, are not checked.</li>
+  </ul>
+  <p>The engine never holds money. Prizes sit in a separate contract that nobody can update.</p>
+</dialog>
+
+<dialog class="panel" id="how" aria-labelledby="how-title">
+  <header><h2 id="how-title">How it works</h2><button type="button" class="close" data-close>Close</button></header>
+  <ol class="steps">
+    <li><b>Someone draws a level and beats it.</b> A level nobody can finish cannot be published. The creator locks a
+    prize and a deadline, and their own clear is the first time to beat.</li>
+    <li><b>You beat the time.</b> Your browser notes which buttons you held on each of the 60 ticks in a second.
+    That list is your run.</li>
+    <li><b>The contract plays it again.</b> You do not send a time, you send the buttons. A contract on Stellar plays
+    them through the same physics. If the bear really reaches the flag faster, the record is yours.</li>
+    <li><b>The deadline pays out.</b> The prize goes to whoever holds the record, or back to the creator if nobody
+    was faster. Anyone can press the button that pays it.</li>
+  </ol>
+  <h3>Why claiming takes two steps</h3>
+  <p>A run is public once it is shown, so someone could copy it. That is why you first send a sealed fingerprint of
+  your run, and open it a few seconds later. A copy is always later than yours, and on a tie the earlier one wins.</p>
+  <h3>Limits you should know</h3>
+  <ul>
+    <li><b>Testnet only.</b> The XLM here is free test money with no value.</li>
+    <li><b>A replay proves the buttons clear the level, not that a human pressed them.</b> Tool-assisted runs are
+    allowed.</li>
+    <li><b>The person who runs the engine is trusted</b> not to propose one that cheats. A waiting period makes every
+    proposal visible first. See the engine room.</li>
+    <li><b>Nobody has audited the contracts.</b></li>
+    <li>A creator could hold back a faster run and use it from another account to win their own prize back.</li>
+  </ul>
+  <h3>Your test account</h3>
+  <div id="account-info"></div>
+</dialog>
+
+<noscript><p class="noscript">Run It Back is a game and needs JavaScript. The contracts can be tried without a
+browser: see the README of the project.</p></noscript>
+</body>
+</html>

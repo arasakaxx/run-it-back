@@ -1,0 +1,469 @@
+// Puts the page together. The game starts from files that ship with the site;
+// the network code loads afterwards and can fail without stopping play.
+import { BUTTON, loadEngine } from "../vendor/engine.mjs";
+import { Claims } from "./claims.mjs";
+import { Input, bindTouchPad } from "./input.mjs";
+import { Renderer } from "./renderer.mjs";
+import { Sound } from "./sound.mjs";
+import { Stage } from "./stage.mjs";
+import { store } from "./store.mjs";
+import { World, mine } from "./world.mjs";
+import { dateTime, explain, explorer, shortAddress, xlm } from "./text.mjs";
+import { $, button, during, h, link } from "./ui/dom.mjs";
+import { showEngine } from "./ui/engine.mjs";
+import { Film } from "./ui/film.mjs";
+import { Hud } from "./ui/hud.mjs";
+import { showLevels } from "./ui/levels.mjs";
+import { ResultCard } from "./ui/result.mjs";
+
+const REFRESH_MS = 30_000;
+const CARD_DELAY_MS = 650;
+const SPACE_AGAIN_MS = 900; // a jump held or mashed at the flag must not skip the result
+const PANELS = ["levels", "make", "engine", "how"];
+const LEVEL_ADDRESS = /^C[A-Z2-7]{55}$/;
+
+class App {
+  level = null; // the published level being played, or null while testing a draft
+  draft = null; // { bytes } while testing a draft
+  #editor = null;
+  #first = true;
+  #clearedAt = 0;
+  #cardTimer = 0;
+
+  constructor(engine) {
+    this.engine = engine;
+    this.sound = new Sound();
+    this.hud = new Hud();
+    this.world = new World(() => this.#worldChanged());
+    this.claims = new Claims({ store, onChange: (claim) => this.#claimChanged(claim) });
+    this.input = new Input({ shortcuts: this.#shortcuts(), onDevice: (device) => this.#setDevice(device) });
+    this.renderer = new Renderer($("game"));
+    this.stage = new Stage({
+      engine, renderer: this.renderer, input: this.input, sound: this.sound,
+      on: {
+        attempt: () => this.#attempt(), death: (cause) => this.#died(cause), clear: (run) => this.#cleared(run),
+        star: (split) => this.hud.star(split), frame: () => this.#frame(),
+      },
+    });
+    this.result = new ResultCard(this);
+    this.film = new Film(this.stage, () => this.stopWatching());
+    this.#wire();
+  }
+
+  // --- choosing what to play ---------------------------------------------
+
+  /** Play a published level, by its contract address. */
+  play(address) {
+    const level = this.world.levels.get(address);
+    this.#leave();
+    this.draft = null;
+    this.level = level;
+    this.lastPlayed = address;
+    this.stage.load(level.bytes, level.record.inputs);
+    this.stage.ghostVisible = this.ghostWanted && mine.played(address);
+    const url = new URL(location.href);
+    url.searchParams.set("level", address);
+    url.hash = "";
+    history.replaceState(null, "", url);
+    this.#describe();
+  }
+  testDraft() {
+    this.#leave();
+    this.level = null;
+    this.draft = { bytes: this.#editor.bytes };
+    this.stage.load(this.draft.bytes, this.#editor.clear?.inputs);
+    this.stage.ghostVisible = this.ghostWanted;
+    this.#describe();
+  }
+  #leave() {
+    clearTimeout(this.#cardTimer);
+    this.film.stop();
+    this.result.close();
+    for (const panel of document.querySelectorAll("dialog[open]")) panel.close();
+  }
+  #describe() {
+    const { level, draft, stage } = this;
+    this.hud.describe({ level, name: level?.name ?? (stage.level.name || "Untitled"), phase: level && this.world.phaseOf(level) });
+    $("back-to-editor").hidden = !draft;
+    $("watch").hidden = !stage.ghost?.cleared;
+    $("ghost").hidden = !stage.ghost?.cleared;
+    this.#showGhostSwitch();
+  }
+  retry() {
+    clearTimeout(this.#cardTimer);
+    this.film.stop();
+    this.result.close();
+    this.stage.retry();
+  }
+
+  // --- what happens on the stage -------------------------------------------
+
+  #attempt() {
+    const { stage, level } = this;
+    if (level) this.#syncGhost();
+    this.hud.attempt(stage.attempts, {
+      first: this.#first && stage.attempts === 1, stars: stage.level.stars.length,
+      touch: document.body.classList.contains("touch"), learnt: store.get("learnt", false),
+    });
+  }
+  /** The record may have changed on the chain; never swap the ghost during a run. */
+  #syncGhost() {
+    const { inputs } = this.level.record;
+    if (this.stage.ghost?.inputs !== inputs) this.stage.setGhost(inputs);
+  }
+  #died(cause) {
+    this.hud.died(cause);
+    this.#afterRun();
+  }
+  /** The ghost joins once the visitor has met the level without it. */
+  #afterRun() {
+    if (this.level) mine.play(this.level.address);
+    this.stage.ghostVisible = this.ghostWanted;
+    this.#showGhostSwitch();
+  }
+  #cleared(run) {
+    store.set("learnt", true);
+    this.#clearedAt = performance.now();
+    this.#afterRun();
+    const { level } = this;
+    if (level) {
+      this.sound.clear(run.ticks < level.record.ticks);
+      mine.cleared(level.address, run);
+    } else {
+      this.sound.clear(false);
+      this.#editor.cleared(run);
+    }
+    this.#cardTimer = setTimeout(() => {
+      if (level) this.result.cleared(run);
+      else this.result.draftCleared({ ...run, level: this.draft.bytes });
+    }, CARD_DELAY_MS);
+  }
+
+  #frame() {
+    const { stage, hud, film, result } = this;
+    hud.tick(stage.ticks);
+    film.update();
+    if (stage.phase === "running" && stage.ticks === 1) {
+      this.#first = false;
+      hud.started();
+    }
+    if (stage.phase === "running" && stage.atLockedFlag) hud.needStars();
+    if (stage.phase === "cleared" && result.showing === "result" && !stage.paused) {
+      const pressed = this.input.takeTap() & BUTTON.JUMP;
+      const beaten = this.level && stage.attempt.now.tick < this.level.record.ticks;
+      if (pressed && !beaten && performance.now() - this.#clearedAt > SPACE_AGAIN_MS) this.retry();
+    }
+  }
+
+  // --- ghost and replay ------------------------------------------------------
+
+  get ghostWanted() {
+    return store.get("ghost", true);
+  }
+  #toggleGhost() {
+    const wanted = !this.stage.ghostVisible;
+    store.set("ghost", wanted);
+    this.stage.ghostVisible = wanted;
+    this.#showGhostSwitch();
+  }
+  #showGhostSwitch() {
+    const on = this.stage.ghostVisible;
+    $("ghost").setAttribute("aria-pressed", String(on));
+    $("ghost").lastElementChild.textContent = on ? "Ghost on" : "Ghost off";
+  }
+  watch() {
+    if (!this.stage.ghost?.cleared) return;
+    clearTimeout(this.#cardTimer);
+    this.result.close();
+    const whose = this.level ? `The record by ${this.who(this.level.record.holder)}` : "Your clear";
+    this.film.start(this.stage.ghost.inputs, whose);
+    this.#gate();
+  }
+  stopWatching() {
+    this.film.stop();
+    this.#gate();
+  }
+
+  // --- the chain -----------------------------------------------------------------
+
+  /** The network code, loaded on demand. Throws if it cannot be loaded. */
+  async chain() {
+    if (!this.world.chain) await this.world.refresh();
+    if (!this.world.chain) throw this.world.trouble;
+    return this.world.chain;
+  }
+  /** This browser's test account, if it has one: { address }. */
+  player() {
+    const address = store.get("address", null);
+    return address && { address };
+  }
+  who(address) {
+    if (address === this.player()?.address) return "you";
+    const { info } = this.level ?? {};
+    return address === info?.creator ? `the creator, ${shortAddress(address)}` : shortAddress(address);
+  }
+
+  async claim(run) {
+    const { address, name, record } = this.level;
+    const chain = await this.chain();
+    const { account, newSalt } = await import("./chain.mjs");
+    const player = account.getOrMake();
+    const claim = this.claims.begin({
+      player: player.address, level: address, name, inputs: run.inputs, ticks: run.ticks, previous: record.ticks, salt: newSalt(),
+    });
+    await this.#advance(claim, chain);
+  }
+  async resume(claim) {
+    try {
+      await this.#advance(claim, await this.chain());
+    } catch (error) {
+      claim.trouble = { message: error.message, offline: true };
+      this.#claimChanged(claim);
+    }
+  }
+  async #advance(claim, chain) {
+    const { account, commitmentFor } = await import("./chain.mjs");
+    await this.claims.advance(claim, { chain, account: account.get(), commitmentFor });
+    if (claim.step === "done") this.sound.confirm();
+    await this.world.refreshLevel(claim.level).catch(() => {}); // the list catches up later
+  }
+  #claimChanged(claim) {
+    const pill = $("claim-pill");
+    const over = claim.step === "done" || claim.refused !== undefined;
+    pill.textContent = claim.step === "done" ? "Record claimed" : claim.refused !== undefined ? "Claim refused" : claim.trouble ? "Claim paused" : "Claiming…";
+    const watched = this.result.showing === "claim";
+    pill.hidden = watched;
+    pill.onclick = () => {
+      pill.hidden = true;
+      this.result.showClaim(claim);
+    };
+    if (watched) this.result.showClaim(claim);
+    this.lastClaim = claim;
+    if (over && watched) pill.hidden = true;
+  }
+
+  /** Pay out a finished bounty. Anyone may do this, for anyone. */
+  async settle(level, element) {
+    await during(element, "Paying out…", async () => {
+      let content;
+      let title = "Prize paid out";
+      try {
+        const chain = await this.chain();
+        const { account } = await import("./chain.mjs");
+        const payer = account.getOrMake();
+        await chain.fund(payer.address);
+        const sent = await chain.send("settle", { level: level.address }, payer);
+        content = h("p", { class: "good" }, `The contract paid ${xlm(level.info.pot)} XLM to ${sent.value === payer.address ? "you" : shortAddress(sent.value)}. `, link("See the transaction", explorer.tx(sent.txHash)));
+        this.sound.confirm();
+      } catch (error) {
+        title = "Not paid out";
+        content = h("p", { class: "bad" }, explain(error));
+      }
+      await this.world.refreshLevel(level.address).catch(() => {});
+      this.#leave();
+      this.result.message(title, content);
+    });
+  }
+
+  async publish({ bytes, clear, pot, ledgers }, say) {
+    const chain = await this.chain();
+    const { account } = await import("./chain.mjs");
+    const creator = account.getOrMake();
+    await chain.fund(creator.address);
+    const args = { creator: creator.address, level: bytes, inputs: clear.inputs, pot, duration_ledgers: ledgers };
+    say("The contract is replaying your clear and creating the level. About 5 seconds…");
+    let sent;
+    try {
+      sent = await chain.send("create_level", args, creator);
+    } catch (error) {
+      // Two levels published in the same moment get the same number; the second one has to ask again.
+      if (error.code !== undefined || !error.txHash) throw error;
+      say("Someone else published at the same moment. Trying once more…");
+      sent = await chain.send("create_level", args, creator);
+    }
+    say("Published. Reading it back from the chain…");
+    await this.world.refreshLevel(sent.value);
+    this.sound.confirm();
+    return { address: sent.value, txHash: sent.txHash, creator: creator.address };
+  }
+  linkTo(address) {
+    return `${location.origin}${location.pathname}?level=${address}`;
+  }
+
+  #worldChanged() {
+    const { world } = this;
+    if (this.level) {
+      this.level = world.levels.get(this.level.address);
+      if (this.stage.phase === "ready") this.#syncGhost();
+      this.#describe();
+    }
+    if (world.trouble && !world.live) {
+      this.notify(`Offline play. Stellar testnet is not answering, so the records here are from ${dateTime(world.snapshotDate)}.`, "Try again", () => world.refresh());
+    } else if (world.live && this.noticeAbout === "offline") this.notify("");
+    if ($("levels").open) showLevels(this);
+  }
+
+  notify(text, action, onclick, about = "offline") {
+    const notice = $("notice");
+    this.noticeAbout = about;
+    notice.hidden = !text;
+    notice.firstElementChild.textContent = text;
+    notice.lastElementChild.textContent = action ?? "Close";
+    notice.lastElementChild.onclick = () => {
+      notice.hidden = true;
+      onclick?.();
+    };
+  }
+
+  // --- the editor -------------------------------------------------------------------
+
+  async #openEditor() {
+    if (!this.#editor) {
+      const { Editor } = await import("./ui/editor.mjs");
+      this.#editor = new Editor(this);
+    }
+    this.#editor.refresh();
+  }
+  backToEditor() {
+    this.#leave();
+    const last = this.world.first();
+    this.play(this.lastPlayed ?? last.address);
+    this.openPanel("make");
+  }
+  async publishDraft() {
+    const { bytes, clear, level } = this.#editor;
+    if (!clear) return;
+    const { showPublish } = await import("./ui/publish.mjs");
+    showPublish(this, { bytes, clear, name: level.name });
+    $("make").close();
+    $("publish").showModal();
+    this.#gate();
+  }
+
+  // --- the page ------------------------------------------------------------------------
+
+  async openPanel(id) {
+    for (const other of document.querySelectorAll("dialog[open]")) other.close();
+    if (id === "make") await this.#openEditor();
+    $(id).showModal();
+    this.#gate();
+    if (id === "levels") showLevels(this);
+    if (id === "engine") showEngine(this);
+    if (id === "how") this.#showAccount();
+  }
+  async #showAccount() {
+    const info = $("account-info");
+    const player = this.player();
+    if (!player) {
+      return info.replaceChildren(h("p", {}, "You do not have one yet. The first time you claim a record or publish a level, this page makes a free Stellar testnet account and keeps its key in this browser. There is nothing to install and nothing to pay."));
+    }
+    const balance = h("dd", {}, "asking…");
+    info.replaceChildren(
+      h("p", {}, "This page made a Stellar testnet account for you. Its key is kept in this browser only, unprotected, so never send real money to it. Clearing your browser data deletes it."),
+      h("dl", { class: "facts" }, h("dt", {}, "Address"), h("dd", {}, link(player.address, explorer.account(player.address))), h("dt", {}, "Balance"), balance));
+    try {
+      const amount = await (await this.chain()).balance(player.address);
+      balance.textContent = amount === null ? "not on the network yet" : `${xlm(amount)} test XLM`;
+    } catch (error) {
+      balance.textContent = explain(error);
+    }
+  }
+
+  /** Keys go to the game only while the game is in front. */
+  #gate() {
+    const covered = document.querySelector("dialog[open]") !== null;
+    this.stage.paused = covered;
+    this.input.enabled = !covered && !this.film.open;
+    this.input.clear();
+  }
+
+  #shortcuts() {
+    const inGame = (action) => () => {
+      if (!document.querySelector("dialog[open]")) action();
+    };
+    return {
+      KeyR: inGame(() => this.retry()),
+      KeyG: inGame(() => this.#toggleGhost()),
+      KeyV: inGame(() => (this.film.open ? this.stopWatching() : this.watch())),
+      KeyM: inGame(() => this.#setMuted(!this.sound.muted)),
+      Escape: inGame(() => (this.film.open ? this.stopWatching() : this.result.open && this.retry())),
+    };
+  }
+  #setMuted(muted) {
+    this.sound.setMuted(muted);
+    $("mute").textContent = muted ? "Sound off" : "Sound on";
+    $("mute").setAttribute("aria-pressed", String(muted));
+  }
+  #setDevice(device) {
+    const touch = device === "touch";
+    if (touch !== document.body.classList.contains("touch")) {
+      document.body.classList.toggle("touch", touch);
+      $("pad").hidden = !touch;
+    }
+  }
+
+  #wire() {
+    for (const element of document.querySelectorAll("[data-open]")) {
+      element.addEventListener("click", () => this.openPanel(element.dataset.open));
+    }
+    for (const panel of document.querySelectorAll("dialog")) {
+      panel.addEventListener("close", () => this.#gate());
+      panel.addEventListener("click", (event) => {
+        if (event.target === panel || event.target.matches("[data-close]")) panel.close();
+      });
+    }
+    $("home").addEventListener("click", () => this.play(this.world.first().address));
+    $("restart").addEventListener("click", () => this.retry());
+    $("ghost").addEventListener("click", () => this.#toggleGhost());
+    $("watch").addEventListener("click", () => this.watch());
+    $("back-to-editor").addEventListener("click", () => this.backToEditor());
+    $("mute").addEventListener("click", () => this.#setMuted(!this.sound.muted));
+    this.#setMuted(this.sound.muted);
+    document.addEventListener("click", (event) => {
+      if (event.target.closest("button")) this.sound.press();
+    });
+    bindTouchPad($("pad"), this.input);
+    if (matchMedia("(pointer: coarse)").matches) this.#setDevice("touch");
+    window.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "touch") this.#setDevice("touch");
+    });
+    new ResizeObserver(() => this.renderer.resize()).observe($("game"));
+    this.#gate();
+  }
+
+  // --- start -----------------------------------------------------------------------------
+
+  start() {
+    const wanted = new URL(location.href).searchParams.get("level");
+    const panel = location.hash.slice(1);
+    const known = this.world.levels.has(wanted);
+    this.play(known ? wanted : this.world.first().address);
+    if (PANELS.includes(panel)) this.openPanel(panel);
+    if (!store.lasting) this.notify("This browser does not let the page keep data. You can play, but best times, drafts and your test account are lost when you leave.", "OK", undefined, "storage");
+    // The first frames come first; the network code is 160 KB and can wait for them.
+    setTimeout(() => this.#connect(known ? null : wanted), 250);
+  }
+  async #connect(wanted) {
+    if (wanted && !LEVEL_ADDRESS.test(wanted)) {
+      this.notify("That link does not name a level, so here is the first one.", "OK", undefined, "link");
+      wanted = null;
+    }
+    const answered = await this.world.refresh();
+    if (wanted && this.world.levels.has(wanted)) this.play(wanted);
+    else if (wanted && answered) this.notify("That level is not on this hub, so here is the first one.", "OK", undefined, "link");
+    for (const claim of this.claims.unfinished()) this.resume(claim);
+    setInterval(() => {
+      if (document.hidden || this.stage.phase === "running" || !this.level) return;
+      this.world.refreshLevel(this.level.address).catch(() => {});
+    }, REFRESH_MS);
+  }
+}
+
+try {
+  const app = new App(await loadEngine(new URL("../vendor/engine.wasm", import.meta.url)));
+  app.start();
+  window.runItBack = app; // for the console and the browser tests; the page itself never reads it
+} catch (error) {
+  console.error(error);
+  document.body.append(h("p", { class: "noscript" }, `The game could not start: ${error.message}. It needs a browser from 2023 or later with WebAssembly.`, " ", button("Try again", () => location.reload())));
+}
