@@ -16,9 +16,9 @@ Pinned: soroban-sdk 30.0.0, @stellar/stellar-sdk 17.4.0, Protocol 30 on testnet.
 
 | Command | Does | Takes |
 |---|---|---|
-| `npm test` | engine in Wasm, client, levels, second implementation, web logic | TTEST |
-| `npm run demo` | the whole story on testnet with new accounts, then a table of checks | TDEMO |
-| `npm run verify` | every id and transaction in EVIDENCE.md against the network, read-only | TVERIFY |
+| `npm test` | engine in Wasm, client, levels, second implementation, web logic | 15 to 45 s |
+| `npm run demo` | the whole story on testnet with new accounts, then a table of checks | 180 to 190 s; 322 s measured on an overloaded machine |
+| `npm run verify` | every id and transaction in EVIDENCE.md against the network, read-only | 3 to 5 s |
 | `npm run web` | serves the game locally | |
 | `npm run test:web` | the game in a real browser | see `web/STATUS.md` |
 | `scripts/check.sh` | secrets scan, format, Clippy, Wasm rebuild, Rust and Node tests, parity | about a minute once built; the first build takes several more |

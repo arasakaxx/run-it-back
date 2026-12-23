@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Address, nativeToScVal, xdr } from "@stellar/stellar-sdk";
-import { ContractCaller, HUB_ERRORS, commitmentFor, newSalt, readSpec } from "../client/hub.mjs";
+import { ContractCaller, HUB_ERRORS, commitmentFor, failureOf, newSalt, readSpec } from "../client/hub.mjs";
 
 const file = (path) => readFileSync(new URL(`../${path}`, import.meta.url));
 const PLAYER = "GCSJL3V3RPIZDCTSK5SYAEHT7MBDZQ4HZV2NPFS4SIDFJMBEMGPPT6OU";
@@ -58,4 +58,16 @@ test("nothing but the hub call and the pot transfer can be signed", () => {
   ]) {
     assert.throws(check(method, args, root), /Refusing to sign/);
   }
+});
+
+test("only a refusal by a contract is final; any other failure is worth another try", () => {
+  const response = (...errors) => ({
+    diagnosticEventsXdr: errors.map((error) => ({
+      event: { body: { v0: { topics: [{ type: "scvSymbol" }, { type: "scvError", error }] } } },
+    })),
+  });
+  const refused = { type: "sceContract", contractCode: 13 };
+  assert.deepEqual(failureOf(response({ type: "sceContract", contractCode: 5 }, refused)), { code: 13, stale: false });
+  assert.deepEqual(failureOf(response({ type: "sceStorage" }, refused)), { code: undefined, stale: true });
+  assert.deepEqual(failureOf(response()), { code: undefined, stale: true });
 });

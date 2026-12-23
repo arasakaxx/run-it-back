@@ -29,8 +29,8 @@ Four transactions that show the point:
 Needs Node 22.12 or later and a network connection. No keys, no wallet, no Rust.
 
 ```sh
-npm ci && npm run demo    # the whole story on testnet with new accounts: about TDEMO
-npm run verify            # check every transaction and contract listed in EVIDENCE.md: about TVERIFY
+npm ci && npm run demo    # the whole story on testnet with new accounts: about three minutes
+npm run verify            # check every transaction and contract listed in EVIDENCE.md: about five seconds
 ```
 
 Both end with a table of PASS and FAIL and exit with 0 only if everything passes.
@@ -40,7 +40,7 @@ Most of the demo's time is two timelocks, set to the shortest the hub accepts.
 |---|---|---|
 | Contracts, replays, pots, refusals and upgrades, all on Stellar testnet | Test XLM, which has no value | Mainnet |
 | The game in the browser, on the same engine as the contract | The players in the scripts and the opening records are computed runs, not people | A security audit |
-| Eight levels, and an editor for your own | | Playtesting beyond our own, and any proof that people want this |
+| Eight levels, and an editor for your own | | Playtesting by people, and any proof that people want this |
 
 ## How it works
 
@@ -77,8 +77,8 @@ perfect Super Mario Bros. run; it asks for video evidence and has the last word 
 disputes [2]. Both rely on a leaderboard's moderators to verify the run and on an
 organiser to pay.
 
-**Judging is manual.** Leaderboards are usually checked by moderators who look at
-the submitted videos [3], and well-known records have fallen years later or needed
+**Judging is manual.** Leaderboards are usually checked by moderators who review
+the submissions [3], and well-known records have fallen years later or needed
 a statistical investigation [4][5].
 
 **Proving that a level can be beaten is an old rule that can be got around.**
