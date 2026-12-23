@@ -30,7 +30,7 @@ Needs Node 22.12 or later and a network connection. No keys, no wallet, no Rust.
 
 ```sh
 npm ci && npm run demo    # the whole story on testnet with new accounts: about three minutes
-npm run verify            # check every transaction and contract listed in EVIDENCE.md: about five seconds
+npm run verify            # check every transaction and contract listed in EVIDENCE.md: 5 to 15 seconds
 ```
 
 Both end with a table of PASS and FAIL and exit with 0 only if everything passes.
