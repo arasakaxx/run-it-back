@@ -14,9 +14,10 @@ export function generator(seed) {
   };
 }
 
-function randomLevel(rand) {
-  const width = 4 + rand(93);
-  const height = 4 + rand(21);
+/** Mostly open space; `small` rooms make every run meet more tiles. */
+function randomLevel(rand, small) {
+  const width = 4 + rand(small ? 13 : 93);
+  const height = 4 + rand(small ? 7 : 21);
   const tiles = Array.from({ length: width * height }, (_, i) => {
     if (i >= width * (height - 1) && rand(12) !== 0) return TILE.SOLID;
     const roll = rand(100);
@@ -54,10 +55,10 @@ function randomInputs(rand) {
 }
 
 /** `count` random cases: mostly valid, one in 20 with a damaged byte. */
-export function randomCases(count, seed = 2026) {
+export function randomCases(count, { seed = 2026, small = false } = {}) {
   const rand = generator(seed);
   return Array.from({ length: count }, (_, i) => {
-    const level = randomLevel(rand);
+    const level = randomLevel(rand, small);
     if (i % 20 === 19) level[rand(Math.min(level.length, 64))] = rand(256);
     return { name: `random ${i}`, level, inputs: randomInputs(rand) };
   });
@@ -76,8 +77,8 @@ export function clearingCases(engine) {
  * The most expensive clear we know how to build: the largest level, eight
  * hazards that always share the player's column (so both of their coordinates
  * are computed), a different input byte on every tick, and a player who bounces
- * across eight star tiles, the slowest tiles to check. One case leaves for the
- * goal after 58 seconds; the other never leaves and times out at 3,600 ticks.
+ * across eight star tiles, the slowest tiles to check. Two cases leave for the
+ * goal, after 10 and after 59 seconds; the last never leaves and times out.
  */
 export function heaviestCases(engine) {
   const width = 96;
@@ -112,6 +113,7 @@ export function heaviestCases(engine) {
     return { name, level, inputs: Uint8Array.from(log) };
   };
   return [
+    play("heavy 600", 566, STATUS.CLEARED),
     play("heaviest clear", 3520, STATUS.CLEARED),
     play("heaviest 3600", Infinity, STATUS.TIMED_OUT),
   ];

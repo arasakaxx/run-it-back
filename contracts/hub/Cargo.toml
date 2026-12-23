@@ -17,3 +17,4 @@ run-it-back-interface = { workspace = true }
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
 run-it-back-engine = { workspace = true }
+run-it-back-level = { path = "../level" }

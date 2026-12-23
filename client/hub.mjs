@@ -15,21 +15,28 @@ export const HUB_ERRORS = Object.freeze({
   5: "NotCleared", 6: "UnknownLevel", 7: "CommitsClosed", 8: "CreatorCannotCompete",
   9: "DeadlinePassed", 10: "NoCommitment", 11: "RevealTooSoon", 12: "CommitmentMismatch",
   13: "NotFaster", 14: "StillOpen", 15: "AlreadySettled", 16: "NoPendingEngine",
-  17: "TimelockActive", 18: "EngineBreaksRecord", 19: "TooManyOpenTicks",
+  17: "TimelockActive", 18: "EngineBreaksRecord", 19: "TooManyOpenTicks", 20: "LevelDetached",
+  21: "BadConfig",
 });
 
 const TIMEOUT_SECONDS = 60;
+const MAX_ATTEMPTS = 5;
 /** The all-zero account: a source for calls that are only simulated. */
 const NOBODY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 const COMMIT_DOMAIN = new TextEncoder().encode("run-it-back/run1");
 
-/** A call the network refused. `code` is a HUB_ERRORS key when the hub itself refused. */
+/**
+ * A call the network refused. `code` is a HUB_ERRORS key when the hub itself
+ * refused. `stale` means that the ledger changed between simulating and running
+ * the transaction, and simulating again is likely to help.
+ */
 export class CallError extends Error {
-  constructor(message, { code, txHash } = {}) {
+  constructor(message, { code, txHash, stale = false } = {}) {
     super(message);
     this.name = "CallError";
     this.code = code;
     this.txHash = txHash;
+    this.stale = stale;
   }
 }
 
@@ -83,8 +90,24 @@ export class ContractCaller {
   /**
    * Simulate, sign and send a call from `source` (an address), then wait for it.
    * `signTransaction(xdr)` returns signed XDR, as wallets do.
+   *
+   * A transaction names the ledger entries it will touch in advance. When
+   * somebody else's call lands first those can be out of date: two levels
+   * published at once want the same id, and a level published just before an
+   * upgrade has to be checked too. Such a call changes nothing, so it is
+   * simulated and signed again, up to five times. `attempts` says how often.
    */
-  async send(method, args, { source, signTransaction }) {
+  async send(method, args, signer) {
+    for (let attempts = 1; ; attempts++) {
+      try {
+        return { ...(await this.#sendOnce(method, args, signer)), attempts };
+      } catch (error) {
+        if (!error.stale || attempts === MAX_ATTEMPTS) throw error;
+      }
+    }
+  }
+
+  async #sendOnce(method, args, { source, signTransaction }) {
     const account = await this.server.getAccount(source);
     const { transaction, simulation } = await this.#simulate(
       method, args, source, account.sequenceNumber(),
@@ -106,7 +129,8 @@ export class ContractCaller {
       const root = describe(rootInvocation);
       const plainSub = (sub) =>
         method === "create_level" && sub.contract === this.token &&
-        sub.method === "transfer" && sub.subs.length === 0 && sub.args[0] === args.creator && sub.args[1] === this.id && sub.args[2] === BigInt(args.pot);
+        sub.method === "transfer" && sub.subs.length === 0 && sub.args[0] === args.creator &&
+        sub.args[1] === this.id && sub.args[2] === BigInt(args.pot);
       if (root.contract !== this.id || root.method !== method ||
           root.subs.length > 1 || !root.subs.map(describe).every(plainSub)) {
         throw new CallError(`Refusing to sign: ${method} asks for more than it should`);
@@ -147,18 +171,36 @@ export async function submit(server, network, transaction, signTransaction) {
   }
   const response = await server.pollTransaction(sent.hash, { attempts: TIMEOUT_SECONDS });
   if (response.status !== "SUCCESS") {
-    throw Object.assign(refusal("The transaction", `failed on-chain (${response.status})`, sent.hash), {
-      response,
+    const { code, stale } = failureOf(response);
+    const reason = HUB_ERRORS[code] ?? (stale ? "the ledger changed first" : response.status);
+    throw new CallError(`The transaction failed on-chain: ${reason}`, {
+      code, stale, txHash: sent.hash,
     });
   }
   return { txHash: sent.hash, ledger: response.ledger, response };
 }
 
-/** Turn a host error into a CallError that names the hub's own error, if any. */
-function refusal(what, details, txHash) {
+/**
+ * Why a transaction failed, from its diagnostic events: the outermost contract
+ * error, or `stale` if it reached for a ledger entry it had not named.
+ */
+export function failureOf(response) {
+  let code;
+  let stale = false;
+  for (const { event } of response.diagnosticEventsXdr ?? []) {
+    for (const topic of event.body.v0.topics) {
+      if (topic.type !== "scvError") continue;
+      if (topic.error.type === "sceContract") code = topic.error.contractCode;
+      if (topic.error.type === "sceStorage") stale = true;
+    }
+  }
+  return { code: stale ? undefined : code, stale };
+}
+
+/** Turn a simulation error into a CallError that names the hub's own error, if any. */
+function refusal(method, details) {
   const code = Number(/Error\(Contract, #(\d+)\)/.exec(details)?.[1]) || undefined;
-  const reason = HUB_ERRORS[code] ?? details.split("\n")[0];
-  return new CallError(`${what}: ${reason}`, { code, txHash });
+  return new CallError(`${method}: ${HUB_ERRORS[code] ?? details.split("\n")[0]}`, { code });
 }
 
 /** An authorized call as plain values. Creating a contract has no method name. */

@@ -4,7 +4,7 @@ use soroban_sdk::contracterror;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum Error {
-    /// The pot is below `MIN_POT`.
+    /// The pot is below `min_pot` for this opening time.
     PotTooSmall = 1,
     /// The duration is outside `MIN_DURATION..=MAX_DURATION`.
     BadDuration = 2,
@@ -43,4 +43,8 @@ pub enum Error {
     /// The open levels' opening records together would take too long to replay
     /// in one upgrade; publish a shorter clear or settle a finished level.
     TooManyOpenTicks = 19,
+    /// A level no longer takes its code from the hub's engine tag.
+    LevelDetached = 20,
+    /// The hub was created with limits or a timelock out of range.
+    BadConfig = 21,
 }

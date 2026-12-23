@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 use run_it_back_engine as engine;
-use run_it_back_hub::{Hub, HubClient, COMMIT_DOMAIN};
+use run_it_back_hub::{Error, Hub, HubClient, COMMIT_DOMAIN};
 use soroban_sdk::{
     testutils::{Address as _, Ledger as _},
     token::{StellarAssetClient, TokenClient},
@@ -16,11 +16,11 @@ pub const ENGINE_V2: &[u8] = include_bytes!("../../../../artifacts/level_v2.wasm
 pub const ENGINE_BAD: &[u8] = include_bytes!("../../../../artifacts/level_bad_physics.wasm");
 
 pub const XLM: i128 = 10_000_000;
-pub const POT: i128 = 50 * XLM;
+pub const POT: i128 = 1_000 * XLM;
 pub const DURATION: u32 = 400;
 pub const TIMELOCK: u32 = 100;
 pub const MAX_OPEN: u32 = 4;
-pub const MAX_TICKS: u32 = 2_000;
+pub const MAX_TICKS: u32 = 3_600;
 
 pub const RIGHT: u8 = 2;
 pub const JUMP: u8 = 4;
@@ -35,7 +35,11 @@ pub struct World {
 
 impl World {
     pub fn new() -> Self {
-        Self::with(MAX_OPEN, MAX_TICKS, |env, args| env.register(Hub, args))
+        Self::with_limits(MAX_OPEN, MAX_TICKS)
+    }
+
+    pub fn with_limits(max_open: u32, max_ticks: u32) -> Self {
+        Self::with(max_open, max_ticks, |env, args| env.register(Hub, args))
     }
 
     /// The hub as Wasm too, for measuring cost.
@@ -54,7 +58,7 @@ impl World {
         let admin = Address::generate(&env);
         let creator = Address::generate(&env);
         let asset = env.register_stellar_asset_contract_v2(admin.clone());
-        StellarAssetClient::new(&env, &asset.address()).mint(&creator, &(10_000 * XLM));
+        StellarAssetClient::new(&env, &asset.address()).mint(&creator, &(1_000_000 * XLM));
         let v1 = env.deployer().upload_contract_wasm(ENGINE_V1);
         let args = (
             admin.clone(),
@@ -91,6 +95,20 @@ impl World {
 
     pub fn salt(&self, n: u8) -> BytesN<32> {
         BytesN::from_array(&self.env, &[n; 32])
+    }
+
+    /// Publish the standard level with exactly this pot.
+    pub fn publish_for(&self, pot: i128, slack: usize) -> Result<Address, Error> {
+        self.hub
+            .try_create_level(
+                &self.creator,
+                &self.bytes(&level()),
+                &self.bytes(&run(slack)),
+                &pot,
+                &DURATION,
+            )
+            .map(|created| created.unwrap())
+            .map_err(|error| error.unwrap())
     }
 
     /// The commitment as a client computes it.
@@ -167,7 +185,8 @@ pub fn run(slack: usize) -> Vec<u8> {
     masks.extend([RIGHT; 45]);
     masks.extend([RIGHT | JUMP; 20]);
     masks.extend([RIGHT; 80]);
-    let inputs: Vec<u8> = masks; // one byte per tick is a valid log
+    let mut inputs: Vec<u8> = masks; // one byte per tick is a valid log
+    inputs.truncate(3_600);
     let outcome = engine::replay(&level(), &inputs).unwrap();
     assert!(outcome.cleared, "test run must clear: {outcome:?}");
     inputs

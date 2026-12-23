@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The whole story on Stellar testnet, from nothing, in about eight minutes.
+// The whole story on Stellar testnet, from nothing, in about ten minutes.
 //
 //   node scripts/demo-live.mjs          run it and print links
 //   node scripts/demo-live.mjs --save   also update EVIDENCE.md
@@ -18,9 +18,9 @@ import {
 } from "./lib/testnet.mjs";
 
 const POT = 100n * XLM;
-const TIMELOCK = 3;
+const TIMELOCK = 12; // the shortest the hub accepts
 /** Two bounties end during the demo, the others stay open for a day. */
-const SHORT = 90;
+const SHORT = 110;
 const LONG = 17_280;
 
 const report = [];
@@ -136,7 +136,7 @@ async function commit(player, level, inputs) {
   const run = { player: player.address, level: level.id };
   const commitment = commitmentFor({ ...run, salt, inputs });
   const sent = await hub.send("commit", { ...run, commitment }, player.signer);
-  tx("Committed a hash of a run", sent.txHash);
+  tx("Committed a hash of a run", sent.txHash, sent);
   await untilLedger(sent.ledger + 1);
   return { salt };
 }
@@ -205,8 +205,13 @@ function contract(name, id) {
   report.push(`- ${name}: ${link(id, explorer.contract(id))}`);
 }
 function tx(text, hash, sent) {
-  const cpu = sent && metricsOf(sent.response).cpu_insn;
-  const cost = cpu ? ` (${(cpu / 1e6).toFixed(1)}M instructions)` : "";
+  const cost = sent ? ` (${costOf(sent.response)})` : "";
   line(`${text}${cost}`, explorer.tx(hash));
   report.push(`- ${text}${cost}: ${link(hash, explorer.tx(hash))}`);
+}
+/** Instructions really charged, and the whole fee. */
+function costOf(response) {
+  const cpu = (metricsOf(response).cpu_insn / 1e6).toFixed(1);
+  const fee = Number(response.resultXdr.feeCharged) / Number(XLM);
+  return `${cpu}M instructions, ${fee.toFixed(4)} XLM fee`;
 }

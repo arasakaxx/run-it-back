@@ -18,10 +18,11 @@ export const XLM = 10_000_000n;
 /**
  * How much may be open at once: levels, and ticks of their opening records
  * together. An upgrade replays all of them in one transaction, and
- * contracts/hub/tests/gate_cost.rs measures that these limits make it fit.
+ * contracts/hub/tests/gate_cost.rs measures that it fits. These are the largest
+ * limits the hub accepts.
  */
-export const MAX_OPEN_LEVELS = 40;
-export const MAX_OPEN_TICKS = 21_600;
+export const MAX_OPEN_LEVELS = 30;
+export const MAX_OPEN_TICKS = 18_000;
 
 export const hubSpec = readSpec(readWasm("hub"));
 export const levelSpec = readSpec(readWasm("level_v1"));
@@ -179,27 +180,12 @@ export async function sendRefused(hub, method, args, signer, { levels, reads = [
   try {
     await submit(server, network, transaction, signer.signTransaction);
   } catch (error) {
-    if (!error.response) throw error;
-    return { txHash: error.txHash, code: contractErrorIn(error.response) };
+    // Any other failure is the wrong one, such as an entry that is missing
+    // from the hand-made footprint.
+    if (!error.code || error.stale) throw error;
+    return { txHash: error.txHash, code: error.code };
   }
   throw new Error(`${method} was expected to fail but succeeded`);
-}
-
-/**
- * The outermost contract error among a failed transaction's diagnostic events.
- * Any other kind of error means the transaction failed for the wrong reason,
- * such as an entry missing from the hand-made footprint.
- */
-function contractErrorIn(response) {
-  let code;
-  for (const { event } of response.diagnosticEventsXdr ?? []) {
-    for (const topic of event.body.v0.topics) {
-      if (topic.type !== "scvError") continue;
-      if (topic.error.type !== "sceContract") throw new Error(`failed with ${topic.error.type}`);
-      code = topic.error.contractCode;
-    }
-  }
-  return code;
 }
 
 /** Ledger keys for `sendRefused`. */

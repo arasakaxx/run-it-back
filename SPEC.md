@@ -1,8 +1,10 @@
 # Engine specification, format version 1
 
 This document is normative: a second implementation that follows it must give
-the same result, bit for bit, as `engine/`. The numbers live in
-`engine/src/constants.rs`; `tests/vectors.txt` has test vectors.
+the same result, bit for bit, as `engine/`. There is one: an independent reviewer
+wrote `tests/spec-reference.mjs` from this text alone, and `npm test` compares it
+with the engine on the shared vectors (`tests/vectors.txt`) and on 4,000 random
+runs. The numbers live in `engine/src/constants.rs`.
 
 ## 1. Numbers
 
@@ -76,7 +78,8 @@ The hitbox covers tile columns `x >> 12` to `(x + 2559) >> 12` and rows
 Each tick first adds 1 to `tick`, then does these phases in order.
 
 **4.1 Steer.** Direction is -1 for left, 1 for right, 0 for neither or both.
-A direction other than 0 sets facing-left. `vx` moves towards
+If the
+direction is not 0, facing-left becomes whether it is -1. `vx` moves towards
 `direction · 640`, without passing it, by:
 
 | | on the ground | in the air |
@@ -125,7 +128,9 @@ If standing, `coyote = 6`; otherwise grounded is cleared and `coyote` drops by
   clears grounded and cuttable.
 
 **4.7 Hazards.** A hazard is at `A + (B - A) · u / (period / 2)` per axis, with
-`t = (tick + phase) mod period` and `u = min(t, period - t)`. Death if the
+`t = (tick + phase) mod period` and `u = min(t, period - t)`. A and B are first
+converted to subpixels (half tiles · 2,048); the product is then divided,
+rounding towards zero. Death if the
 distance between its centre and the hitbox's centre is less than 11 px
 horizontally and less than 13 px vertically.
 

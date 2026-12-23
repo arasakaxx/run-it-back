@@ -2,7 +2,9 @@
 
 mod common;
 use common::*;
-use run_it_back_hub::{Error, LevelInfo, MAX_DURATION, MIN_DURATION, MIN_POT};
+use run_it_back_hub::{
+    Error, LevelInfo, FULL_HUB_POT, MAX_DURATION, MAX_OPEN_LEVELS, MAX_OPEN_TICKS, MIN_DURATION,
+};
 use run_it_back_interface::LevelClient;
 use soroban_sdk::{
     testutils::{Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke},
@@ -172,19 +174,48 @@ fn pot_duration_and_slot_limits() {
         )
     };
     let refused = |pot, duration| publish(pot, duration).unwrap_err().unwrap();
-    assert_eq!(refused(MIN_POT - 1, DURATION), Error::PotTooSmall);
+    let floor = w.hub.min_pot(&ticks(&run(0)));
+    assert_eq!(refused(floor - 1, DURATION), Error::PotTooSmall);
     assert_eq!(refused(-1, DURATION), Error::PotTooSmall);
     assert_eq!(refused(POT, MIN_DURATION - 1), Error::BadDuration);
     assert_eq!(refused(POT, MAX_DURATION + 1), Error::BadDuration);
-    let first = publish(MIN_POT, MIN_DURATION).unwrap().unwrap();
+    let first = publish(floor, MIN_DURATION).unwrap().unwrap();
     for _ in 1..MAX_OPEN {
-        publish(MIN_POT, MAX_DURATION).unwrap().unwrap();
+        publish(floor, MAX_DURATION).unwrap().unwrap();
     }
     assert_eq!(refused(POT, DURATION), Error::TooManyOpenLevels);
     // Settling frees the slot.
     w.wait(MIN_DURATION + 1);
     w.hub.settle(&first);
     assert!(publish(POT, DURATION).is_ok());
+}
+
+/// SECURITY.md quotes these numbers.
+#[test]
+fn using_up_the_whole_hub_costs_its_full_pot_whatever_the_mix() {
+    // The review's attack: idle first, so that a short level takes a minute.
+    let w = World::with_limits(MAX_OPEN_LEVELS, MAX_OPEN_TICKS);
+    let padding = (3_588 - ticks(&run(0))) as usize;
+    assert_eq!(w.publish_for(XLM, padding), Err(Error::PotTooSmall));
+    let floor = w.hub.min_pot(&3_588);
+    assert_eq!(floor, 1_794_000_000); // 179.4 XLM
+    for _ in 0..5 {
+        w.publish_for(floor, padding).unwrap();
+    }
+    let blocked = w.publish_for(FULL_HUB_POT, 0);
+    assert_eq!(blocked, Err(Error::TooManyOpenTicks));
+    assert_eq!(w.token.balance(&w.hub.address), 5 * floor); // 897 XLM
+
+    // The other way: a short level in every slot.
+    let w = World::with_limits(MAX_OPEN_LEVELS, MAX_OPEN_TICKS);
+    let floor = w.hub.min_pot(&ticks(&run(0)));
+    assert_eq!(floor, 30 * XLM);
+    for _ in 0..MAX_OPEN_LEVELS {
+        w.publish_for(floor, 0).unwrap();
+    }
+    let blocked = w.publish_for(FULL_HUB_POT, 0);
+    assert_eq!(blocked, Err(Error::TooManyOpenLevels));
+    assert_eq!(w.token.balance(&w.hub.address), FULL_HUB_POT);
 }
 
 #[test]
@@ -297,6 +328,17 @@ fn commitments_are_required_and_binding() {
     // And a commitment works once.
     w.reveal(&player, &level, &run(5));
     assert_eq!(reveal(&player, &run(5), 7), Error::NoCommitment);
+}
+
+#[test]
+fn a_commitment_for_one_level_is_useless_on_another() {
+    let w = World::new();
+    let (a, b) = (w.publish(30), w.publish(30));
+    let player = Address::generate(&w.env);
+    w.hub.commit(&player, &b, &w.hash(&player, &a, &run(0), 7));
+    w.wait(1);
+    let shown = w.hub.try_reveal(&player, &b, &w.bytes(&run(0)), &w.salt(7));
+    assert_eq!(shown, Err(Ok(Error::CommitmentMismatch)));
 }
 
 #[test]

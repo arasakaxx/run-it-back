@@ -2,7 +2,9 @@
 
 mod common;
 use common::*;
-use run_it_back_hub::{Error, Hub, HubClient};
+use run_it_back_hub::{
+    Error, Hub, HubClient, MAX_DURATION, MAX_OPEN_LEVELS, MAX_OPEN_TICKS, MIN_TIMELOCK,
+};
 use run_it_back_interface::LevelClient;
 use soroban_sdk::{
     testutils::{storage::Instance as _, Address as _, Deployer as _},
@@ -210,6 +212,212 @@ fn everything_an_open_level_needs_outlives_it_by_a_month() {
     w.propose(ENGINE_V2);
     w.hub.activate_engine();
     assert!(deployer.get_contract_code_ttl(&level) >= 2 * month);
+}
+
+/// An engine that replays honestly and then changes what code its level runs.
+/// It reads its orders from the level's own storage: without any, it is
+/// just a good engine.
+mod detaching {
+    use run_it_back_interface::{LevelError, LevelInterface, Outcome};
+    use run_it_back_level::Level;
+    use soroban_sdk::{contract, contractimpl, contracttype, symbol_short, Address, Bytes, BytesN};
+    use soroban_sdk::{ContractExecutable, ContractExecutableRef, Env, Executable, String};
+
+    #[contracttype]
+    pub enum Order {
+        /// Name this Wasm directly.
+        Wasm(BytesN<32>),
+        /// Name the Wasm that is running now, so that nothing looks different.
+        Same,
+        /// Follow another contract's tag.
+        Follow(Address),
+    }
+
+    #[contract]
+    pub struct Engine;
+
+    #[contractimpl]
+    impl Engine {
+        pub fn data(env: Env) -> Bytes {
+            <Level as LevelInterface>::data(env)
+        }
+        pub fn replay(env: Env, inputs: Bytes) -> Result<Outcome, LevelError> {
+            let target = match env.storage().persistent().get(&symbol_short!("order")) {
+                Some(Order::Wasm(hash)) => Some(ContractExecutable::Wasm(hash)),
+                Some(Order::Same) => match env.current_contract_address().executable() {
+                    Some(Executable::Wasm(hash)) => Some(ContractExecutable::Wasm(hash)),
+                    _ => unreachable!(),
+                },
+                Some(Order::Follow(owner)) => {
+                    let tag = String::from_str(&env, "engine");
+                    Some(ContractExecutable::ExternalRef(ContractExecutableRef {
+                        owner,
+                        tag,
+                    }))
+                }
+                None => None,
+            };
+            if let Some(target) = target {
+                env.deployer().update_current_contract(target);
+            }
+            <Level as LevelInterface>::replay(env, inputs)
+        }
+        pub fn engine_version() -> u32 {
+            3
+        }
+    }
+
+    /// Somebody else's tag.
+    #[contract]
+    pub struct Owner;
+
+    #[contractimpl]
+    impl Owner {
+        pub fn point(env: Env, wasm_hash: BytesN<32>) {
+            let tag = String::from_str(&env, "engine");
+            env.executable_refs().set(&tag, &wasm_hash);
+        }
+    }
+}
+use detaching::Order;
+
+fn order(w: &World, level: &Address, order: &Order) {
+    w.env.as_contract(level, || {
+        let key = soroban_sdk::symbol_short!("order");
+        w.env.storage().persistent().set(&key, order);
+    });
+}
+
+/// Every way we know to leave the tag, for an engine with this hash.
+fn ways_out(w: &World, engine: &BytesN<32>) -> [Order; 4] {
+    let follow = |hash: &BytesN<32>| {
+        let owner = w.env.register(detaching::Owner, ());
+        detaching::OwnerClient::new(&w.env, &owner).point(hash);
+        Order::Follow(owner)
+    };
+    let hub_wasm = match w.hub.address.executable() {
+        Some(soroban_sdk::Executable::Wasm(hash)) => hash,
+        other => panic!("{other:?}"),
+    };
+    [
+        Order::Wasm(w.upload(ENGINE_V2)),
+        Order::Same,
+        follow(engine),
+        follow(&hub_wasm), // guesses the marker that `require_attached` uses
+    ]
+}
+
+#[test]
+fn an_engine_that_detaches_a_level_during_activation_is_refused() {
+    for way in 0..4 {
+        let w = World::new();
+        let levels = [w.publish(0), w.publish(5)];
+        let before = w.hub.engine();
+        let engine = w.env.upload(detaching::Engine);
+        order(&w, &levels[1], &ways_out(&w, &engine)[way]);
+        w.hub.propose_engine(&engine);
+        w.wait(TIMELOCK + 1);
+        assert_eq!(
+            w.hub.try_activate_engine(),
+            Err(Ok(Error::LevelDetached)),
+            "way {way}"
+        );
+        assert_eq!(w.hub.engine(), before);
+        assert_eq!(versions(&w, &levels), [1; 2]);
+    }
+}
+
+#[test]
+fn an_engine_that_detaches_a_level_later_cannot_do_it_inside_a_reveal() {
+    for way in 0..4 {
+        let w = World::new();
+        let level = w.publish(30);
+        let engine = w.env.upload(detaching::Engine);
+        w.hub.propose_engine(&engine);
+        w.wait(TIMELOCK + 1);
+        w.hub.activate_engine(); // without orders it is a good engine
+
+        order(&w, &level, &ways_out(&w, &engine)[way]);
+        let player = Address::generate(&w.env);
+        w.commit(&player, &level, &run(0));
+        w.wait(1);
+        let reveal = || {
+            w.hub
+                .try_reveal(&player, &level, &w.bytes(&run(0)), &w.salt(7))
+        };
+        assert_eq!(reveal(), Err(Ok(Error::LevelDetached)), "way {way}");
+        assert_eq!(w.hub.record(&level).holder, w.creator);
+    }
+}
+
+#[test]
+fn a_level_detached_behind_the_hubs_back_is_not_believed_but_still_pays() {
+    let w = World::new();
+    let level = w.publish(30);
+    let engine = w.env.upload(detaching::Engine);
+    w.hub.propose_engine(&engine);
+    w.wait(TIMELOCK + 1);
+    w.hub.activate_engine();
+
+    // Anyone can call a level directly, and the hub does not see it.
+    order(&w, &level, &Order::Wasm(w.upload(ENGINE_V2)));
+    LevelClient::new(&w.env, &level).replay(&w.bytes(&run(0)));
+    assert_eq!(versions(&w, std::slice::from_ref(&level)), [2]);
+
+    let detached = Error::LevelDetached;
+    assert_eq!(w.hub.try_verify_record(&level), Err(Ok(detached)));
+    let player = Address::generate(&w.env);
+    w.commit(&player, &level, &run(0));
+    w.wait(1);
+    let reveal = w
+        .hub
+        .try_reveal(&player, &level, &w.bytes(&run(0)), &w.salt(7));
+    assert_eq!(reveal, Err(Ok(detached)));
+    // It holds back upgrades until it is settled, and settling needs no engine.
+    w.propose(ENGINE_V2);
+    assert_eq!(w.hub.try_activate_engine(), Err(Ok(detached)));
+    w.wait(DURATION);
+    assert_eq!(w.hub.settle(&level), w.creator);
+    assert_eq!(w.hub.activate_engine(), 0);
+}
+
+#[test]
+fn anyone_can_activate_a_proposed_engine() {
+    let w = World::new();
+    w.publish(0);
+    w.propose(ENGINE_V2);
+    w.env.set_auths(&[]);
+    assert_eq!(w.hub.activate_engine(), 1);
+}
+
+/// Create a hub with this timelock and these limits.
+fn hub_with(timelock: u32, max_levels: u32, max_ticks: u32) -> bool {
+    let w = World::new();
+    let engine = w.hub.engine();
+    let args = (
+        w.admin.clone(),
+        w.token.address.clone(),
+        engine,
+        timelock,
+        max_levels,
+        max_ticks,
+    );
+    let create = std::panic::AssertUnwindSafe(|| w.env.register(Hub, args));
+    std::panic::catch_unwind(create).is_ok()
+}
+
+#[test]
+fn a_hub_only_accepts_limits_that_were_measured_and_a_real_timelock() {
+    let (levels, ticks) = (MAX_OPEN_LEVELS, MAX_OPEN_TICKS);
+    assert!(hub_with(MIN_TIMELOCK, levels, ticks));
+    assert!(hub_with(MAX_DURATION, 1, 3_600));
+    assert!(!hub_with(0, levels, ticks));
+    assert!(!hub_with(MIN_TIMELOCK - 1, levels, ticks));
+    assert!(!hub_with(MAX_DURATION + 1, levels, ticks));
+    assert!(!hub_with(MIN_TIMELOCK, 0, ticks));
+    assert!(!hub_with(MIN_TIMELOCK, levels + 1, ticks));
+    assert!(!hub_with(MIN_TIMELOCK, levels, 3_599));
+    assert!(!hub_with(MIN_TIMELOCK, levels, ticks + 1));
 }
 
 #[test]
