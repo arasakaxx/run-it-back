@@ -11,7 +11,7 @@ import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./is-main.mjs";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const SITE = fileURLToPath(new URL("../", import.meta.url));
 const BASE = "/run-it-back/";
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".mjs": "text/javascript", ".css": "text/css",
@@ -19,8 +19,8 @@ const TYPES = {
   ".svg": "image/svg+xml",
 };
 
-/** Resolves with { url, close }. Port 0 picks a free one. */
-export function serve(port = 0) {
+/** Resolves with { url, close }. Port 0 picks a free one; `folder` is web/ unless a test has a copy. */
+export function serve(port = 0, folder = SITE) {
   const server = http.createServer(async (request, response) => {
     const reply = (status, type, body) => {
       response.writeHead(status, { "content-type": type, "cache-control": "no-store" });
@@ -31,8 +31,8 @@ export function serve(port = 0) {
       response.writeHead(302, { location: BASE });
       return response.end();
     }
-    const file = normalize(join(ROOT, decodeURIComponent(pathname.slice(BASE.length)) || "index.html"));
-    if (!pathname.startsWith(BASE) || !file.startsWith(ROOT.replace(/[/\\]?$/, sep))) {
+    const file = normalize(join(folder, decodeURIComponent(pathname.slice(BASE.length)) || "index.html"));
+    if (!pathname.startsWith(BASE) || !file.startsWith(folder.replace(/[/\\]?$/, sep))) {
       return reply(404, "text/plain", "not found");
     }
     try {

@@ -140,7 +140,9 @@ export const playNth = (page, n) => page.evaluate((id) => {
   window.runItBack.play(world.list()[id].address);
 }, n);
 
+/** Pictures are kept only when asked for (--shots), so that a test run leaves the repository as it was. */
 export async function shot(page, name) {
+  if (!process.argv.includes("--shots")) return;
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: `${SHOTS}${name}.png` });
 }

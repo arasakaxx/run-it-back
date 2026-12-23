@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { HUB_ERRORS } from "../client/hub.mjs";
@@ -14,12 +14,13 @@ import { SHIPPED } from "../levels/shipped.mjs";
 import { fullness, tieHint } from "../web/src/advice.mjs";
 import { Camera } from "../web/src/camera.mjs";
 import { Claims } from "../web/src/claims.mjs";
-import { Clock } from "../web/src/clock.mjs";
+import { Clock, TICKS_PER_SECOND } from "../web/src/clock.mjs";
 import { fromText, toText } from "../web/src/levelfile.mjs";
 import { AnyServer } from "../web/src/rpc.mjs";
 import { Track, openLevel } from "../web/src/run.mjs";
-import { explain, toStroops, xlm } from "../web/src/text.mjs";
-import { snapshot } from "../web/vendor/data.mjs";
+import { createStore } from "../web/src/store.mjs";
+import { SECONDS_PER_LEDGER, explain, toStroops, xlm } from "../web/src/text.mjs";
+import { history, snapshot } from "../web/vendor/data.mjs";
 
 test("any display rate gives 60 ticks a second, and a stall gives no rush", () => {
   for (const hertz of [30, 59.94, 60, 75, 120, 144, 240]) {
@@ -155,10 +156,19 @@ test("the server starts from a relative path, a link and a folder with Chinese c
 
 const ME = "me";
 const RUN = { player: ME, level: "L", name: "Level", inputs: [1, 2, 3], ticks: 100, previous: 150, salt: [9, 9] };
+const NO_LOCKS = { locks: null };
 
-function fakeChain({ record = { holder: "creator", ticks: 150, inputs: [0] }, commitRefusal, lose } = {}) {
+/**
+ * A hub and a network that behave as the real ones do. `lose` is a transaction
+ * that lands although its answer never comes back; `die` is one after whose
+ * signing the page goes away: `died` resolves, and it lands only afterwards.
+ */
+function fakeChain({ record = { holder: "creator", ticks: 150, inputs: [0] }, commitRefusal, lose, die } = {}) {
   const hub = { record, commitment: undefined, ledger: 10 };
   const sent = [];
+  const outcomes = new Map();
+  let landed = () => {};
+  const died = new Promise((resolve) => { landed = resolve; });
   const refuse = (code) => { throw Object.assign(new Error(HUB_ERRORS[code]), { code }); };
   const run = {
     reveal({ salt, inputs }) {
@@ -172,27 +182,37 @@ function fakeChain({ record = { holder: "creator", ticks: 150, inputs: [0] }, co
       if (commitRefusal) refuse(commitRefusal);
     },
   };
+  const apply = (method, args, txHash) => {
+    const value = run[method](args);
+    if (method === "commit") hub.commitment = { hash: args.commitment, ledger: hub.ledger };
+    else [hub.record, hub.commitment] = [value, undefined];
+    outcomes.set(txHash, { worked: true, ledger: hub.ledger });
+    return value;
+  };
   const chain = {
     fund: async () => {},
     untilLedger: async (target) => { hub.ledger = Math.max(hub.ledger, target); },
+    finished: async (txHash) => outcomes.get(txHash) ?? null,
     hub: { simulate: async (method, args) => { run[method](args); }, view: async () => hub.record },
     async send(method, args, account, onSigned) {
-      const value = run[method](args);
-      onSigned(`tx-${method}`);
+      run[method](args); // refused in simulation: nothing is signed
+      const txHash = `tx-${method}-${sent.length}`;
+      onSigned(txHash);
       sent.push(method);
-      if (method === "commit") hub.commitment = { hash: args.commitment, ledger: hub.ledger };
-      if (method === "reveal") {
-        hub.record = value;
-        hub.commitment = undefined;
+      if (die === method) {
+        die = undefined;
+        landed(() => apply(method, args, txHash));
+        return new Promise(() => {}); // the page is gone
       }
+      const value = apply(method, args, txHash);
       if (lose === method) {
         lose = undefined;
         throw Object.assign(new Error("Stellar testnet did not answer"), { offline: true });
       }
-      return { txHash: `tx-${method}`, ledger: hub.ledger, value };
+      return { txHash, ledger: hub.ledger, value };
     },
   };
-  return { chain, hub, sent, tools: { chain, account: {}, commitmentFor: ({ salt, inputs }) => `${salt}|${inputs}` } };
+  return { chain, hub, sent, outcomes, died, tools: { chain, account: {}, commitmentFor: ({ salt, inputs }) => `${salt}|${inputs}` } };
 }
 
 function memoryStore() {
@@ -203,15 +223,18 @@ function memoryStore() {
 test("a claim seals, waits, opens, and is saved before anything is sent", async () => {
   const store = memoryStore();
   const steps = [];
-  const claims = new Claims({ store, onChange: ({ step }) => steps.push(step) });
   const { sent, hub, tools } = fakeChain();
-  const claim = claims.begin(RUN);
-  assert.deepEqual(sent, []);
-  assert.equal(store.get("claims").L.salt, "0909");
-  await claims.advance(claim, tools);
+  let savedFirst;
+  const claims = new Claims({ store, ...NO_LOCKS, onChange: ({ step }) => {
+    savedFirst ??= sent.length === 0 && store.get("claims").L.salt === "0909";
+    steps.push(step);
+  } });
+  const claim = await claims.start(RUN, tools);
+  assert.equal(savedFirst, true);
   assert.deepEqual(sent, ["commit", "reveal"]);
   assert.equal(hub.record.holder, ME);
   assert.deepEqual([...new Set(steps)], ["account", "seal", "wait", "open", "done"]);
+  assert.deepEqual([claim.commitTx, claim.revealTx], ["tx-commit-0", "tx-reveal-1"]);
   assert.deepEqual(claims.unfinished(), []);
 });
 
@@ -219,15 +242,47 @@ test("an answer lost after either transaction does not lose or repeat the claim"
   for (const lose of ["commit", "reveal"]) {
     const store = memoryStore();
     const { sent, hub, tools } = fakeChain({ lose });
-    const claims = new Claims({ store });
-    await claims.advance(claims.begin(RUN), tools);
-    const [saved] = new Claims({ store }).unfinished(); // as after opening the page again
-    assert.equal(saved.trouble.offline, true, lose);
-    await new Claims({ store }).advance(saved, tools);
+    const first = await new Claims({ store, ...NO_LOCKS }).start(RUN, tools);
+    assert.equal(first.trouble.offline, true, lose);
+    const claim = await new Claims({ store, ...NO_LOCKS }).carryOn("L", tools);
     assert.deepEqual(sent, ["commit", "reveal"], lose);
-    assert.equal(store.get("claims").L.step, "done");
+    assert.equal(claim.step, "done");
+    assert.equal(claim.revealTx, "tx-reveal-1");
     assert.equal(hub.record.holder, ME);
   }
+});
+
+test("a page closed between sending and landing sends nothing twice and links what worked", async () => {
+  for (const die of ["commit", "reveal"]) {
+    const store = memoryStore();
+    const { sent, died, tools } = fakeChain({ die });
+    void new Claims({ store, ...NO_LOCKS }).start(RUN, tools);
+    const land = await died;
+    // The next page opens before the transaction is in a ledger.
+    const { chain } = tools;
+    const { finished } = chain;
+    chain.finished = async (txHash) => {
+      if (land) land();
+      chain.finished = finished;
+      return finished(txHash);
+    };
+    const claim = await new Claims({ store, ...NO_LOCKS }).carryOn("L", tools);
+    assert.deepEqual(sent, ["commit", "reveal"], `${die} was sent again`);
+    assert.equal(claim.step, "done");
+    assert.equal(claim.trouble, undefined);
+    assert.deepEqual([claim.commitTx, claim.revealTx], ["tx-commit-0", "tx-reveal-1"]);
+  }
+});
+
+test("a reveal that never got into a ledger is sent again, and only the one that worked is linked", async () => {
+  const store = memoryStore();
+  const { sent, died, tools } = fakeChain({ die: "reveal" });
+  void new Claims({ store, ...NO_LOCKS }).start(RUN, tools);
+  await died; // and it never lands
+  const claim = await new Claims({ store, ...NO_LOCKS }).carryOn("L", tools);
+  assert.deepEqual(sent, ["commit", "reveal", "reveal"]);
+  assert.equal(claim.step, "done");
+  assert.equal(claim.revealTx, "tx-reveal-2");
 });
 
 test("a claim that cannot win ends with the reason, and sends nothing more", async () => {
@@ -238,11 +293,128 @@ test("a claim that cannot win ends with the reason, and sends nothing more", asy
   ];
   for (const [setup, code] of cases) {
     const { sent, tools } = fakeChain(setup);
-    const claims = new Claims({ store: memoryStore() });
-    const claim = claims.begin(RUN);
-    await claims.advance(claim, tools);
+    const claims = new Claims({ store: memoryStore(), ...NO_LOCKS });
+    const claim = await claims.start(RUN, tools);
     assert.equal(claim.refused, code);
     assert.deepEqual(sent, []);
     assert.deepEqual(claims.unfinished(), []);
+  }
+});
+
+test("two tabs claiming the same level: one does it, the other follows", async () => {
+  // Node has the same Web Locks as browsers from version 24; this is the part we use.
+  let tail = Promise.resolve();
+  let busy = false;
+  const locks = { request(name, options, work = options) {
+    if (options.ifAvailable && busy) return Promise.resolve(work(null));
+    busy = true;
+    const turn = tail.then(() => { busy = true; return work({ name }); }).finally(() => { busy = false; });
+    tail = turn.catch(() => {});
+    return turn;
+  } };
+  const store = memoryStore();
+  const { sent, hub, tools } = fakeChain();
+  const seen = [];
+  const [a, b] = await Promise.all([
+    new Claims({ store, locks }).start(RUN, tools),
+    new Claims({ store, locks, onChange: ({ elsewhere, step }) => seen.push(elsewhere ? "elsewhere" : step) }).start({ ...RUN, salt: [7, 7] }, tools),
+  ]);
+  assert.deepEqual(sent, ["commit", "reveal"]);
+  assert.equal(hub.record.holder, ME);
+  assert.deepEqual([a.step, b.step], ["done", "done"]);
+  assert.equal(b.revealTx, a.revealTx);
+  assert.deepEqual(seen, ["elsewhere", "done"]);
+});
+
+// --- what the browser remembers ---------------------------------------------
+
+test("a full storage loses nothing while the tab is open, and says so once per change", () => {
+  const kept = new Map();
+  let full = false;
+  const area = { getItem: (key) => kept.get(key) ?? null, removeItem: (key) => kept.delete(key), setItem: (key, text) => {
+    if (full) throw new DOMException("full", "QuotaExceededError");
+    kept.set(key, text);
+  } };
+  const store = createStore(() => area);
+  const missed = [];
+  store.onFull = (key) => missed.push(key);
+  assert.equal(store.set("best", 1), true);
+  full = true;
+  assert.equal(store.set("best", 2), false);
+  assert.equal(store.get("best"), 2, "not the older value that storage still has");
+  assert.equal(store.set("account", "secret"), false);
+  assert.equal(store.get("account"), "secret");
+  assert.deepEqual(missed, ["best", "account"]);
+  full = false;
+  assert.equal(store.set("best", 3), true);
+  assert.equal(createStore(() => area).get("best"), 3);
+  const blocked = createStore(() => { throw new Error("denied"); });
+  assert.equal(blocked.lasting, false);
+  blocked.set("best", 4);
+  assert.equal(blocked.get("best"), 4);
+});
+
+// --- facts on the page --------------------------------------------------------
+
+const text = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+test("what the page says about past upgrades is what EVIDENCE.md records", () => {
+  const { demo, full } = history;
+  const evidence = text("EVIDENCE.md");
+  const line = (hash) => evidence.split("\n").find((candidate) => candidate.includes(`\`${hash}\``)) ?? assert.fail(`${hash} is not in EVIDENCE.md`);
+  assert.match(line(demo.rejected), /REJECTED activation of the bad engine/);
+  assert.match(line(demo.accepted), new RegExp(`ACCEPTED activation: ${demo.levels} records? replayed`));
+  assert.match(line(demo.hub), /Hub:/);
+  const published = evidence.slice(evidence.indexOf(demo.hub), evidence.indexOf(demo.rejected)).match(/^- Published "/gm);
+  assert.equal(published.length, demo.levels, "levels published on the demo hub before the upgrade");
+  assert.match(line(full.accepted), new RegExp(`all ${full.replayed} records replayed .* \\*\\*${(full.instructions / 1e6).toFixed(1)}M instructions\\*\\* of the ${full.limit / 1e6}M`));
+  assert.equal(full.levels, full.replayed);
+});
+
+test("numbers written into the page's text match the engine and the contract", () => {
+  const constant = (name) => Function("DAY", `return ${new RegExp(`const ${name}: u32 = ([^;]+);`).exec(text("contracts/hub/src/lib.rs"))[1].replace("storage::DAY", "DAY")}`)(17_280);
+  const minutes = (ledgers) => (ledgers * SECONDS_PER_LEDGER) / 60;
+  assert.match(text("web/index.html"), new RegExp(`each of the ${TICKS_PER_SECOND} ticks in a second`));
+  assert.match(text("SPEC.md"), new RegExp(`There are ${TICKS_PER_SECOND} ticks per second`));
+  assert.equal(minutes(constant("MIN_DURATION")), 1);
+  assert.equal(minutes(constant("MAX_DURATION")), 30 * 1440);
+  assert.match(explain({ code: 2 }), /from about 1 minute to 30 days/);
+  assert.equal(minutes(constant("MAX_REVEAL_ONLY")), 5);
+  assert.match(explain({ code: 7 }), /a few minutes before the deadline/);
+  const offered = [...text("web/src/ui/publish.mjs").matchAll(/\["(\d+) (minute|day)s?[^"]*", ([\d_]+)\]/g)];
+  assert.equal(offered.length, 4);
+  for (const [, n, unit, value] of offered) {
+    assert.equal(Number(value.replace("_", "")), Number(n) * (unit === "day" ? 1440 : 1));
+    assert.ok(Number(value.replace("_", "")) <= minutes(constant("MAX_DURATION")));
+  }
+});
+
+test("no other number is written into the page's text by hand", () => {
+  // Every digit in the visible text of index.html, tags and attributes removed.
+  const visible = text("web/index.html").replace(/<head>[\s\S]*<\/head>/, "").replace(/<[^>]+>/g, " ");
+  assert.deepEqual(visible.match(/\d+(\.\d+)?/g).sort(), ["0.000", "1", "60"]); // the clock, "Speed 1x", ticks per second
+});
+
+test("the bundled packages keep their licences", () => {
+  const licences = text("web/vendor/THIRD-PARTY-LICENSES.txt");
+  for (const name of ["@stellar/stellar-sdk", "@stellar/js-xdr", "@noble/hashes", "@noble/ed25519", "bignumber.js"]) {
+    assert.match(licences, new RegExp(`^${name} \\d`, "m"));
+  }
+  assert.match(licences, /Apache License/);
+  assert.match(licences, /Permission is hereby granted/);
+});
+
+test("nothing the site loads is outside web/", () => {
+  const web = fileURLToPath(new URL("../web/", import.meta.url));
+  const files = readdirSync(join(web, "src"), { recursive: true }).filter((name) => name.endsWith(".mjs")).map((name) => join("src", name));
+  for (const file of [...files, "vendor/hub.mjs", "vendor/engine.mjs", "vendor/data.mjs", "index.html", "style.css"]) {
+    const source = readFileSync(join(web, file), "utf8");
+    const paths = [
+      ...source.matchAll(/(?:from|import\(|new URL\()\s*"([^"]+)"/g), ...source.matchAll(/(?:src|href)="([^"#]+)"/g), ...source.matchAll(/url\(([^)"]+)\)/g),
+    ].map(([, path]) => path).filter((path) => !/^(https?|node|data):/.test(path));
+    for (const path of paths) {
+      const target = join(web, dirname(file), path);
+      assert.ok(target.startsWith(web) && existsSync(target), `${file} loads ${path}`);
+    }
   }
 });

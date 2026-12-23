@@ -18,6 +18,7 @@ export class Renderer {
     this.canvas = canvas;
     this.context = canvas.getContext("2d", { alpha: false });
     this.camera = new Camera();
+    this.side = 0;
     this.scene = 0;
     this.startFeet = 0;
     this.covered = { top: 72, bottom: 0 }; // CSS pixels of the canvas that lie under numbers and controls
@@ -36,12 +37,17 @@ export class Renderer {
     this.scale = Math.max(1, Math.floor(Math.min(width / wanted.width, height / wanted.height)));
     this.view = { width: width / this.scale, height: height / this.scale };
     this.screen = {
-      width: this.view.width,
+      width: this.view.width - (this.side * ratio) / this.scale,
       free: this.view.height - (this.covered.bottom * ratio) / this.scale,
       hud: (this.covered.top * ratio) / this.scale,
     };
     this.#paintBackdrop();
     this.camera.jump();
+  }
+  /** The result card covers this many CSS pixels on the right; the view glides aside for it. */
+  setSide(pixels) {
+    this.side = pixels;
+    this.screen.width = this.view.width - (pixels * (window.devicePixelRatio || 1)) / this.scale;
   }
   /** Keep the bear clear of what covers the top and the bottom of the canvas. */
   setCovered({ top, bottom }) {

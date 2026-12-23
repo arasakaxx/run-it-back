@@ -1,10 +1,11 @@
 // Publishing: the prize, how long it runs, and what happened.
 import { fullness, tieHint } from "../advice.mjs";
-import { count, explain, explorer, seconds, shortAddress, toStroops, xlm } from "../text.mjs";
-import { $, button, h, link } from "./dom.mjs";
+import { SECONDS_PER_LEDGER, count, explain, explorer, seconds, shortAddress, toStroops, xlm } from "../text.mjs";
+import { $, button, bringIntoView, h, link } from "./dom.mjs";
 
-const LEDGERS_PER_MINUTE = 12;
-const DURATIONS = [
+const LEDGERS_PER_MINUTE = 60 / SECONDS_PER_LEDGER;
+/** What the page offers; the contract's own limits are wider. */
+export const DURATIONS = [
   ["10 minutes, to see a payout", 10], ["1 day", 1440], ["7 days", 10_080], ["28 days", 40_320],
 ];
 const LARGEST_PRIZE = 5000; // friendbot gives an account 10,000
@@ -43,27 +44,34 @@ export function showPublish(app, draft) {
       floor.textContent = `At least ${Math.ceil(smallest)} XLM for your clear of ${seconds(clear.ticks)} s. The longer a level takes, the more the contract asks.`;
       const full = fullness(app.world.inUse, limits, clear.ticks);
       room.replaceChildren(full ? h("p", { class: "bad" }, full) : "");
+      if (full) bringIntoView(room);
       go.disabled = Boolean(full);
     } catch (error) {
       floor.replaceChildren(explain(error), " ", button("Try again", ask));
     }
   }
 
+  /** News appears next to the button, in view even in a low window. */
+  function tell(message) {
+    status.replaceChildren(message);
+    bringIntoView(go);
+    bringIntoView(message);
+  }
+
   async function publish() {
     const amount = Number(prize.value);
     if (!(amount >= smallest && amount <= LARGEST_PRIZE)) {
-      return status.replaceChildren(h("p", { class: "bad" }, `Choose a prize from ${Math.ceil(smallest)} to ${count(LARGEST_PRIZE)} XLM.`));
+      return tell(h("p", { class: "bad" }, `Choose a prize from ${Math.ceil(smallest)} to ${count(LARGEST_PRIZE)} XLM.`));
     }
     go.disabled = true;
-    const say = (text) => status.replaceChildren(h("p", { class: "info" }, text));
+    const say = (text) => tell(h("p", { class: "info" }, text));
     try {
       say("Getting your free test account ready…");
       const sent = await app.publish({ ...draft, pot: toStroops(amount), ledgers: Number(duration.value) * LEDGERS_PER_MINUTE }, say);
       published(sent, amount);
     } catch (error) {
       go.disabled = false;
-      status.replaceChildren(h("p", { class: "bad" }, explain(error)),
-        error.txHash && h("p", {}, link("See the transaction", explorer.tx(error.txHash))));
+      tell(h("p", { class: "bad" }, explain(error), " ", error.txHash && link("See the transaction", explorer.tx(error.txHash))));
     }
   }
 
@@ -78,5 +86,6 @@ export function showPublish(app, draft) {
       h("div", { class: "field" }, h("label", { htmlFor: "share" }, "Send this link to challengers"), h("input", { type: "text", id: "share", readOnly: true, value: share, size: 60 })),
       h("p", { class: "links" }, link("The transaction", explorer.tx(txHash)), " · ", link("The level's own contract", explorer.contract(address)), ` · published by ${shortAddress(creator)}, this browser's test account`),
       h("div", { class: "actions" }, copy, button("Play it", () => app.play(address))));
+    $("publish").scrollTop = 0;
   }
 }

@@ -2,7 +2,7 @@
 import { TICKS_PER_SECOND } from "./clock.mjs";
 
 const STROOPS = 10_000_000n;
-const SECONDS_PER_LEDGER = 5; // about; testnet closes a ledger roughly every five seconds
+export const SECONDS_PER_LEDGER = 5; // about; testnet closes a ledger roughly every five seconds
 
 export const seconds = (ticks) => (ticks / TICKS_PER_SECOND).toFixed(3);
 export const count = (n) => n.toLocaleString("en-US");

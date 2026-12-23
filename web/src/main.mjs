@@ -8,7 +8,7 @@ import { sceneOf } from "./scenery.mjs";
 import { openLevel } from "./run.mjs";
 import { Sound } from "./sound.mjs";
 import { Stage } from "./stage.mjs";
-import { store } from "./store.mjs";
+import { ownKey, store } from "./store.mjs";
 import { World, mine } from "./world.mjs";
 import { dateTime, explain, explorer, shortAddress, xlm } from "./text.mjs";
 import { $, button, during, h, link } from "./ui/dom.mjs";
@@ -23,6 +23,8 @@ const CARD_DELAY_MS = 650;
 const SPACE_AGAIN_MS = 900; // a jump held or mashed at the lantern must not skip the result
 const PANELS = ["levels", "make", "engine", "how"];
 const claimOver = (claim) => claim.step === "done" || claim.refused !== undefined;
+const NOTHING_KEPT = "This browser does not let the page keep data. You can play, but best times, drafts and your test account are lost when you leave.";
+const NO_ROOM = "This browser has no room left for the page's data. Nothing is lost while this tab stays open, but new best times, drafts and claims will be gone when you close it. Save a draft as a file to keep it.";
 const LEVEL_ADDRESS = /^C[A-Z2-7]{55}$/;
 
 class App {
@@ -52,6 +54,14 @@ class App {
     });
     this.result = new ResultCard(this);
     this.film = new Film(this.stage, () => this.stopWatching());
+    store.onFull = () => {
+      if (this.noticeAbout !== "full") this.notify(NO_ROOM, "OK", undefined, "full");
+    };
+    window.addEventListener("storage", (event) => {
+      if (ownKey(event) !== "claims") return;
+      const level = this.lastClaim?.level ?? this.level?.address;
+      if (level) this.claims.changedElsewhere(level);
+    });
     this.#wire();
   }
 
@@ -219,22 +229,24 @@ class App {
     const chain = await this.chain();
     const { account, newSalt } = await import("./chain.mjs");
     const player = account.getOrMake();
-    const claim = this.claims.begin({
+    await this.#untilOver(this.claims.start({
       player: player.address, level: address, name, inputs: run.inputs, ticks: run.ticks, previous: record.ticks, salt: newSalt(),
-    });
-    await this.#advance(claim, chain);
+    }, await this.#claimTools(chain)));
   }
   async resume(claim) {
     try {
-      await this.#advance(claim, await this.chain());
+      await this.#untilOver(this.claims.carryOn(claim.level, await this.#claimTools(await this.chain())));
     } catch (error) {
-      claim.trouble = { message: error.message, offline: true };
+      claim.trouble = { message: error.message, offline: Boolean(error.offline) };
       this.#claimChanged(claim);
     }
   }
-  async #advance(claim, chain) {
+  async #claimTools(chain) {
     const { account, commitmentFor } = await import("./chain.mjs");
-    await this.claims.advance(claim, { chain, account: account.get(), commitmentFor });
+    return { chain, account: account.getOrMake(), commitmentFor };
+  }
+  async #untilOver(work) {
+    const claim = await work;
     if (claim.step === "done") this.sound.confirm();
     await this.world.refreshLevel(claim.level).catch(() => {}); // the list catches up later
   }
@@ -461,13 +473,18 @@ class App {
 
   // --- start -----------------------------------------------------------------------------
 
-  start() {
+  async start() {
+    if (this.world.list().length === 0 && !((await this.world.refresh()) && this.world.list().length)) {
+      throw new Error(this.world.trouble
+        ? "this copy of the site has no levels of its own, and Stellar testnet did not answer"
+        : "there is no level on this hub yet");
+    }
     const wanted = new URL(location.href).searchParams.get("level");
     const panel = location.hash.slice(1);
     const known = this.world.levels.has(wanted);
     this.play(known ? wanted : this.world.first().address);
     if (PANELS.includes(panel)) this.openPanel(panel);
-    if (!store.lasting) this.notify("This browser does not let the page keep data. You can play, but best times, drafts and your test account are lost when you leave.", "OK", undefined, "storage");
+    if (!store.lasting) this.notify(NOTHING_KEPT, "OK", undefined, "storage");
     // The first frames come first; the network code is 160 KB and can wait for them.
     setTimeout(() => this.#connect(known ? null : wanted), 250);
   }
@@ -489,9 +506,9 @@ class App {
 
 try {
   const app = new App(await loadEngine(new URL("../vendor/engine.wasm", import.meta.url)));
-  app.start();
+  await app.start();
   window.runItBack = app; // for the console and the browser tests; the page itself never reads it
 } catch (error) {
   console.error(error);
-  document.body.append(h("p", { class: "noscript" }, `The game could not start: ${error.message}. It needs a browser from 2023 or later with WebAssembly.`, " ", button("Try again", () => location.reload())));
+  document.body.append(h("p", { class: "noscript" }, `The game could not start: ${error.message}.${window.WebAssembly && document.body.showPopover ? "" : " It needs a browser from 2023 or later with WebAssembly."}`, " ", button("Try again", () => location.reload())));
 }

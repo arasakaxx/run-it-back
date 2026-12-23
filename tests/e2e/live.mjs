@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { loadEngine } from "../../engine-web/engine.mjs";
 import { SHIPPED } from "../../levels/shipped.mjs";
-import { explorer, untilLedger } from "../../scripts/lib/testnet.mjs";
+import { explorer, server, untilLedger } from "../../scripts/lib/testnet.mjs";
 import { solve } from "../../tools/solver.mjs";
 import { ENDPOINTS } from "../../web/src/rpc.mjs";
 import { makeTestHub } from "./testhub.mjs";
@@ -23,12 +23,15 @@ export async function liveTests(suite, browser, url) {
   const note = (text, hash) => lines.push(`- ${text}${hash ? `: [\`${hash}\`](${explorer.tx(hash)})` : ""}`);
   let hub;
   let address;
+  let second;
+  let third;
   let data;
 
   await suite.step("live: a hub for this test, with the eight levels", async () => {
     const made = await makeTestHub();
     ({ hub, data } = made);
     [address] = made.addresses;
+    [, second, third] = made.addresses.map((one) => ({ address: one }));
     lines.push(`Hub made for this test: [\`${hub.id}\`](${explorer.contract(hub.id)})`, "");
     note(`"${name}" published by a script with a prize of 250 XLM`, made.publishTx);
   });
@@ -82,7 +85,7 @@ export async function liveTests(suite, browser, url) {
     const claims = () => page.evaluate(() => Object.values(JSON.parse(localStorage.getItem("run-it-back:claims") ?? "{}")));
     await page.waitForFunction(() => /"step":"(seal|wait)"/.test(localStorage.getItem("run-it-back:claims")), null, { timeout: 60_000 });
     await shot(page, "41-claiming-desktop");
-    await page.waitForFunction(() => /"commitLedger"/.test(localStorage.getItem("run-it-back:claims")), null, { timeout: 60_000, polling: 20 });
+    await page.waitForFunction(() => /"step":"wait"/.test(localStorage.getItem("run-it-back:claims")), null, { timeout: 60_000, polling: 20 });
     await page.reload(); // the tab closes between the two transactions
     const [half] = await claims();
     assert.equal(half.step, "wait");
@@ -195,7 +198,67 @@ export async function liveTests(suite, browser, url) {
     await leave(page);
   });
 
-  if (suite.failures.length === 0) {
+  await suite.step("live: the tab closes right after the reveal is sent", async () => {
+    const page = await visit(browser, url, { data, path: `?level=${second.address}` });
+    await page.waitForFunction(() => window.runItBack.world.live, null, { timeout: 40_000 });
+    await drive(page, SHIPPED[1].best);
+    await page.waitForSelector("#result:not([hidden])", { timeout: 60_000 });
+    await page.getByRole("button", { name: "Claim the record" }).click();
+    const claim = () => page.evaluate((level) => JSON.parse(localStorage.getItem("run-it-back:claims"))[level], second.address);
+    // The transaction leaves for the network; the page does not live to hear what became of it.
+    let sent = 0;
+    await page.route(/soroban|ankr/, async (route) => {
+      const { method } = JSON.parse(route.request().postData() ?? "{}");
+      if (method === "sendTransaction") sent++;
+      if (method === "sendTransaction" && (await claim()).revealTx) {
+        await route.fetch();
+        await page.unroute(/soroban|ankr/);
+        page.reload().catch(() => {});
+        return;
+      }
+      await route.continue();
+    });
+    await page.waitForFunction(() => window.runItBack === undefined, null, { timeout: 90_000, polling: 10 }).catch(() => {});
+    await page.waitForFunction((level) => JSON.parse(localStorage.getItem("run-it-back:claims"))[level].step === "done", second.address, { timeout: 90_000 });
+    const { commitTx, revealTx, trouble } = await claim();
+    assert.equal(trouble, undefined);
+    assert.equal(sent, 2, "one commit and one reveal");
+    const { status } = await server.getTransaction(revealTx);
+    assert.equal(status, "SUCCESS", "the linked transaction is the one that worked");
+    const record = await hub.view("record", { level: second.address });
+    assert.equal(record.ticks, SHIPPED[1].bestTicks);
+    await page.locator("#claim-pill").click();
+    assert.equal(await page.getByRole("link", { name: "the replay" }).getAttribute("href"), explorer.tx(revealTx));
+    // Nothing else was sent from this account: friendbot made it, then two transactions.
+    const before = await server.getTransaction(commitTx);
+    assert.equal(before.status, "SUCCESS");
+    note("A tab closed right after sending its reveal found it again on return", revealTx);
+    await leave(page);
+  });
+
+  await suite.step("live: two tabs claim the same level at once", async () => {
+    const page = await visit(browser, url, { data, path: `?level=${third.address}` });
+    const twin = await page.context().newPage();
+    await twin.goto(page.url());
+    for (const tab of [page, twin]) {
+      await tab.waitForFunction(() => window.runItBack?.world.live, null, { timeout: 40_000 });
+      await tab.bringToFront();
+      await drive(tab, SHIPPED[2].best);
+      await tab.waitForSelector("#result:not([hidden])", { timeout: 60_000 });
+    }
+    const started = Date.now();
+    for (const tab of [page, twin]) await tab.getByRole("button", { name: "Claim the record" }).click();
+    await twin.waitForFunction(() => /already being claimed/.test(document.querySelector("#result").textContent), null, { timeout: 20_000 });
+    for (const tab of [page, twin]) {
+      await tab.waitForFunction(() => /The record is yours/.test(document.querySelector("#result").textContent), null, { timeout: 90_000 });
+    }
+    const links = await Promise.all([page, twin].map((tab) => tab.getByRole("link", { name: "the replay" }).getAttribute("href")));
+    assert.equal(links[0], links[1]);
+    await leave(page);
+    return `both show the record after ${Math.round((Date.now() - started) / 1000)} s, with one pair of transactions`;
+  });
+
+  if (suite.failures.length === 0 && process.argv.includes("--save")) {
     writeFileSync(new URL("web/EVIDENCE-web.md", root), [
       "# Evidence: the web page on Stellar testnet", "",
       `Written by \`npm run test:web -- --live\` on ${new Date().toISOString().slice(0, 10)}, after every check passed. A test script pressed`,

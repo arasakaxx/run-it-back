@@ -1,4 +1,5 @@
 // The numbers over the level, and the lines that come and go there.
+import { LIMITS } from "../../vendor/engine.mjs";
 import { CAUSES, seconds, timeLeft, xlm } from "../text.mjs";
 import { $, h } from "./dom.mjs";
 
@@ -41,7 +42,7 @@ export class Hud {
     $("death").textContent = "";
   }
   died(cause) {
-    $("death").textContent = CAUSES[cause] ?? "Out of time: 60 seconds is the limit";
+    $("death").textContent = CAUSES[cause] ?? `Out of time: ${Number(seconds(LIMITS.MAX_TICKS))} seconds is the limit`;
   }
 
   /** Every frame. */
