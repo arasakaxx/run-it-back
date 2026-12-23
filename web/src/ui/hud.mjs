@@ -12,10 +12,13 @@ export class Hud {
   /** The level's name, record and prize. `level` is null for a draft. */
   describe({ level, name, phase }) {
     $("hud-name").textContent = name;
-    $("hud-record").textContent = level ? `Record ${seconds(level.record.ticks)}` : "Test play";
-    $("hud-prize").textContent = level
-      ? `${xlm(level.info.pot)} XLM, ${phase.ended ? "bounty ended" : phase.claimsClosed ? "claims closed" : timeLeft(phase.deadline)}`
-      : "Not published";
+    const wide = (text) => h("span", { class: "wide-only" }, text);
+    const narrow = (text) => h("span", { class: "narrow-only" }, text);
+    $("hud-record").replaceChildren(...(level ? [wide("Record "), seconds(level.record.ticks)] : ["Test play"]));
+    $("hud-prize").replaceChildren(...(level
+      ? [narrow("Record, "), `${xlm(level.info.pot)} XLM`,
+        wide(`, ${phase.ended ? "bounty ended" : phase.claimsClosed ? "claims closed" : timeLeft(phase.deadline)}`)]
+      : ["Not published"]));
     $("intro-goal").textContent = !level ? ""
       : phase.ended ? `The best time is ${seconds(level.record.ticks)} s. This bounty has ended, but you can still race its ghost.`
         : `Reach the flag faster than ${seconds(level.record.ticks)} s to win ${xlm(level.info.pot)} test XLM. A contract on Stellar replays your run to check it.`;

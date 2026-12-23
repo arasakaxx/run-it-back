@@ -136,9 +136,10 @@ kbd { font-size: 16px; background: var(--night); color: var(--paper); padding: 3
 .small { font-size: 14px; color: #474d5c; }
 
 .notice {
-  position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; width: max-content;
-  max-width: calc(100% - 24px); background: var(--night); color: var(--paper); border: 2px solid var(--ink); padding: 10px 14px; font-size: 15px;
+  flex: none; display: flex; gap: 12px; align-items: center; justify-content: center; background: var(--paper-dark); padding: 6px var(--edge); font-size: 15px;
+  line-height: 1.35; border-bottom: 3px solid var(--ink); z-index: 2;
 }
+.notice button { min-height: 34px; padding-block: 6px; }
 
 /* --- panels ------------------------------------------------------------------ */
 .panel {
@@ -179,42 +180,56 @@ input[type="text"], input[type="number"], select, textarea {
 .row label { display: flex; gap: 6px; align-items: center; font-size: 15px; }
 .row input[type="number"] { width: 5em; }
 .palette button { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 600 13px/1.1 system-ui, sans-serif; padding: 6px 8px; min-width: 62px; }
-.palette canvas { width: 32px; height: 32px; image-rendering: pixelated; }
+.palette canvas { width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; }
 .palette [aria-pressed="true"] { background: var(--gold); }
 #editor .view { flex: 1; min-height: 180px; position: relative; overflow: auto; border: 3px solid var(--ink); background: #6b8bab; }
 #editor .view canvas { display: block; touch-action: none; cursor: crosshair; image-rendering: pixelated; }
 .status { margin: 0; font-size: 15px; min-height: 1.5em; }
 
 /* --- small screens ----------------------------------------------------------------- */
+.narrow-only { display: none; }
+body.touch .tools kbd { display: none; }
+body.touch .tools button { min-height: 44px; }
+body.touch .keys { bottom: 124px; }
+body.busy .tools, body.busy .keys, body.busy .death, body.busy .intro, body.busy .pad, body.watching .tools, body.watching .pad, body.watching .intro, body.watching .keys, body.watching .death { display: none; }
 @media (max-width: 860px) {
-  .bar { flex-wrap: wrap; row-gap: 0; padding-block: 4px; }
-  .bar .logo { font-size: 16px; margin-right: auto; }
-  .bar nav { order: 5; width: 100%; justify-content: space-between; }
-  .bar button { padding-inline: 5px; font-size: 16px; }
+  .narrow-only { display: inline; }
+  .wide-only { display: none; }
+  .bar { gap: 0; }
+  .bar .logo { font-size: 16px; margin-right: 6px; }
+  .bar button { padding-inline: 7px; }
 }
-@media (max-width: 640px) {
-  .hud b { font-size: 16px; }
+@media (max-width: 860px) and (orientation: portrait) {
+  .bar { flex-wrap: wrap; padding-block: 2px; }
+  .bar .logo { margin-right: auto; }
+  .bar nav { order: 5; width: 100%; justify-content: space-between; }
+  .hud b { font-size: 16px; white-space: nowrap; }
   .hud .hud-time b { font-size: 32px; }
   .hud div { font-size: 14px; }
+  .hud-time span { text-align: center; }
+  body.touch .tools { bottom: auto; top: 84px; }
+  body.touch .intro { top: 150px; }
+  .death { top: 144px; }
   .panel { padding-inline: 16px; }
-  .card { top: auto; bottom: 12px; max-height: calc(100% - 90px); padding: 16px; }
+  .card { top: auto; bottom: 12px; max-height: calc(100% - 84px); padding: 16px; }
   .level-list li { grid-template-columns: 1fr; }
   .level-list .actions { flex-direction: row; }
 }
 @media (max-height: 480px) {
   .bar { padding-block: 0; }
-  .bar button { min-height: 36px; padding-block: 6px; }
+  .bar button { min-height: 40px; padding-block: 6px; }
   .hud { top: 8px; }
   .hud .hud-time b { font-size: 24px; }
   .hud b { font-size: 16px; }
   .hud div { font-size: 13px; gap: 3px; }
-  .intro { top: 20%; }
+  .intro { top: 96px; }
+  .intro h1 { font-size: 32px; margin-bottom: 8px; }
+  .intro p { font-size: 15px; max-width: 26em; }
+  .death { top: 60px; }
+  body.touch .keys { bottom: 12px; font-size: 15px; }
+  body.touch .tools { bottom: auto; top: 50px; left: var(--edge); gap: 6px; }
+  body.touch .tools button { padding-inline: 8px; }
   .card { top: 8px; bottom: auto; max-height: calc(100% - 16px); }
+  .film { padding: 8px 12px; bottom: 6px; }
 }
-body.touch .tools { bottom: auto; top: 76px; }
-body.touch .tools kbd { display: none; }
-body.touch .tools button { min-height: 44px; font-size: 16px; opacity: .92; }
-body.touch .keys { bottom: 132px; }
-body.busy .tools, body.watching .tools, body.watching .pad, body.watching .intro, body.watching .keys { display: none; }
-body.dragging { cursor: grabbing; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
