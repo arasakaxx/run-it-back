@@ -145,7 +145,7 @@ Measured on testnet on 23 December 2026 (UTC); the transactions are in
 | Replay First Lantern at its best time (8.6 s), alone | 3.04M | |
 | Replay One Breath to the Peak at its best time (7.6 s), alone | 3.27M | |
 | Replay the most expensive 60 s run we could build | 30.7M | |
-| Publish a level of the game | 5.7M to 6.3M | 0.22 to 0.49 XLM, mostly 60 days of storage. Its price on testnet moves: First Lantern cost 0.28 and 0.49 on the same day |
+| Publish a level of the game | 5.7M to 6.3M | 0.2 to 0.5 XLM, mostly 60 days of storage. Its price on testnet moves: First Lantern cost 0.28 and 0.49 on the same day |
 | Commit a run | 0.8M | 0.0006 XLM on a two-minute bounty, about 0.01 XLM on a 28-day one, because the hash is stored until the deadline |
 | Reveal a run and take the record | 4.1M | 0.0010 XLM |
 | Settle | 1.2M | 0.0011 XLM |
