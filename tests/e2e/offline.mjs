@@ -159,6 +159,31 @@ export async function offlineTests(suite, browser, url) {
     });
   }
 
+  for (const [name, device] of [["desktop", DESKTOP], ["phone, less motion", { ...PHONE, reducedMotion: "reduce" }]]) {
+    await suite.step(`${name}: a newcomer who only holds right is shown the way back`, async () => {
+      const page = await visit(browser, url, { ...offline, device });
+      await page.waitForSelector("#notice:not([hidden])", { timeout: 20_000 }); // the layout is settled
+      await watchBear(page);
+      await newcomer(page);
+      await page.waitForFunction(() => window.runItBack.stage.phase === "cleared", null, { timeout: 60_000 });
+      const { frames, touching, before, places } = await page.evaluate(() => window.arrow);
+      assert.ok(frames > 30, `the arrow was drawn in ${frames} frames`);
+      assert.deepEqual(touching.slice(0, 3), [], "the arrow lies on the bear or on the numbers");
+      assert.ok(before > 4 * 60 && before < 8 * 60, `the arrow came ${before} ticks after the bear had passed the lantern`);
+      assert.equal(places > 1, device === DESKTOP, "it moves a little, unless the visitor asked for less motion");
+      assert.deepEqual((await page.evaluate(() => window.hidden.faults)).slice(0, 3), [], "the bear stays in view");
+      // Whoever has cleared the level does not need it again, today or tomorrow.
+      await page.keyboard.press("KeyR");
+      assert.equal(await page.evaluate(() => window.runItBack.stage.guided), false);
+      const address = await page.evaluate(() => window.runItBack.level.address);
+      await page.goto(`${url}?level=${address}`);
+      await page.waitForFunction(() => window.runItBack?.stage.phase === "ready");
+      assert.equal(await page.evaluate(() => window.runItBack.stage.guided), false);
+      await leave(page);
+      return `${before} ticks after passing the lantern, ${frames} frames`;
+    });
+  }
+
   await suite.step("the lantern is dark until the last firefly is in", async () => {
     const page = await visit(browser, url, offline);
     await playNth(page, 4); // Cable Car at Midnight: the last firefly is behind the lantern
@@ -426,6 +451,67 @@ export async function offlineTests(suite, browser, url) {
     // Gaps depend on what else this machine is doing; the page's own work does not.
     assert.ok(times.draw99 < 4 && times.gap50 < 18, JSON.stringify(times));
     return `1920x1080, 600 frames: median ${times.gap50.toFixed(1)} ms, p95 ${times.gap95.toFixed(1)}, p99 ${times.gap99.toFixed(1)}; drawing calls take ${times.draw50.toFixed(2)} ms, p99 ${times.draw99.toFixed(2)}`;
+  });
+}
+
+/**
+ * Presses keys like somebody who does not know the level: right all the way with
+ * a jump every half second, up to the wall. Once the arrow has been there for a
+ * second and a half, back to the left with one jump at the edge. Notes where the
+ * arrow and the bear are drawn, from the canvas itself.
+ */
+async function newcomer(page) {
+  await page.evaluate(() => {
+    const { stage: s } = window.runItBack;
+    const { context, canvas } = s.renderer;
+    const notes = window.arrow = { frames: 0, touching: [], before: 0, places: 0 };
+    const standing = new Set();
+    const boxes = {};
+    const drawImage = context.drawImage.bind(context);
+    context.drawImage = (image, x, y, ...rest) => {
+      drawImage(image, x, y, ...rest);
+      const kind = { 11: "arrow", 18: "bear" }[image.width];
+      if (!kind || (kind === "bear" && context.globalAlpha < 1)) return; // or it is the ghost
+      const { a, d, e, f } = context.getTransform();
+      const [ends, tops] = [[e + a * x, e + a * (x + image.width)], [f + d * y, f + d * (y + image.height)]];
+      boxes[kind] = { left: Math.min(...ends), right: Math.max(...ends), top: Math.min(...tops), bottom: Math.max(...tops) };
+    };
+    const draw = s.renderer.draw.bind(s.renderer);
+    s.renderer.draw = (scene) => {
+      delete boxes.arrow;
+      draw(scene);
+      const { arrow, bear } = boxes;
+      if (!arrow) return;
+      notes.frames++;
+      if (s.attempt.now.vx === 0 && s.attempt.now.grounded) notes.places = standing.add(Math.round(arrow.left)).size;
+      const perCss = canvas.width / canvas.clientWidth;
+      const at = canvas.getBoundingClientRect();
+      const onPage = [...document.querySelectorAll(".hud b, .hud span, .tools button, .pad button, .keys")].filter((element) => element.checkVisibility({ opacityProperty: true }) && element.textContent.trim()).map((element) => {
+        const box = element.getBoundingClientRect();
+        return { what: element.id || element.textContent, left: (box.left - at.left) * perCss, right: (box.right - at.left) * perCss, top: (box.top - at.top) * perCss, bottom: (box.bottom - at.top) * perCss };
+      });
+      for (const other of [{ what: "bear", ...bear }, ...onPage]) {
+        if (arrow.left < other.right && arrow.right > other.left && arrow.top < other.bottom && arrow.bottom > other.top) notes.touching.push(`${other.what} at tick ${s.ticks}`);
+      }
+    };
+
+    const held = new Set();
+    const hold = (code, down) => {
+      if (held.has(code) === down) return;
+      held[down ? "add" : "delete"](code);
+      window.dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { code, bubbles: true, cancelable: true }));
+    };
+    let [seen, jumped] = [0, 0];
+    s.beforeTick = (tick) => {
+      const { x } = s.attempt.now;
+      if (s.guide.arrow) seen++;
+      else if (x / 256 > s.guide.lantern.x) notes.before++;
+      const back = seen > 90;
+      if (back && x / 4096 < 76 && !jumped) jumped = tick;
+      hold("ArrowRight", !back);
+      hold("ArrowLeft", back);
+      hold("Space", back ? jumped > 0 && tick < jumped + 30 : seen < 30 && tick % 33 < 18);
+    };
   });
 }
 

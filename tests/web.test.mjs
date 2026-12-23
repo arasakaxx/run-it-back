@@ -8,13 +8,14 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { HUB_ERRORS } from "../client/hub.mjs";
-import { levelFromArt, loadEngine } from "../engine-web/engine.mjs";
+import { BUTTON, levelFromArt, loadEngine } from "../engine-web/engine.mjs";
 import { LEVELS } from "../levels/levels.mjs";
 import { SHIPPED } from "../levels/shipped.mjs";
 import { fullness, tieHint } from "../web/src/advice.mjs";
 import { Camera } from "../web/src/camera.mjs";
 import { Claims } from "../web/src/claims.mjs";
 import { Clock, TICKS_PER_SECOND } from "../web/src/clock.mjs";
+import { Guide, PATIENCE } from "../web/src/guide.mjs";
 import { fromText, toText } from "../web/src/levelfile.mjs";
 import { AnyServer } from "../web/src/rpc.mjs";
 import { Track, openLevel } from "../web/src/run.mjs";
@@ -85,6 +86,47 @@ test("on every shipped level and screen the camera keeps the bear in view and sh
       }
     }
   }
+});
+
+const feetOf = (state) => ({ x: state.x / 256 + 5, y: state.y / 256 + 14 });
+
+test("the arrow back to the lantern never shows during any level's recorded runs", async () => {
+  const engine = await loadEngine();
+  for (const { name, level, opening, confident, best } of SHIPPED) {
+    for (const inputs of [opening, confident, best]) {
+      const guide = new Guide(openLevel(level));
+      for (const state of new Track(engine, level, inputs).states) {
+        guide.tick(feetOf(state), state.stars);
+        assert.equal(guide.arrow, null, `${name}, tick ${state.tick}`);
+      }
+    }
+  }
+});
+
+test("a newcomer who only holds right in the first level is shown the way back", async () => {
+  const engine = await loadEngine();
+  const { level } = SHIPPED[0];
+  const art = openLevel(level);
+  const guide = new Guide(art);
+  const sim = engine.play(level);
+  const walk = (ticks, buttons) => {
+    for (let n = 0; n < ticks; n++) {
+      sim.step(buttons(n));
+      guide.tick(feetOf(sim.state), sim.state.stars);
+    }
+  };
+  const jumping = (n) => BUTTON.RIGHT | (n % 33 < 18 ? BUTTON.JUMP : 0);
+  let steps = 0;
+  while (sim.state.x / 256 < guide.lantern.x) walk(1, () => jumping(steps++));
+  assert.equal(guide.arrow, null, "on the way there");
+  walk(PATIENCE / 2, jumping);
+  assert.equal(guide.arrow, null, "a short look around");
+  walk(PATIENCE * 1.5, jumping);
+  walk(60, () => BUTTON.RIGHT);
+  assert.ok(sim.state.x / 256 > (art.width - 2) * 16, "the bear stands at the wall");
+  assert.deepEqual(guide.arrow, { left: true, up: false, alpha: 1 });
+  walk(50, () => BUTTON.LEFT);
+  assert.deepEqual(guide.arrow, { left: true, up: true, alpha: 1 }, "below the lantern");
 });
 
 test("the hint about ties fits a straight level and none of the shipped ones", async () => {

@@ -172,6 +172,37 @@ export function drawFirefly(context, x, y, time, n) {
   context.drawImage(FIREFLY, x + 3, y + 4);
 }
 
+const ARROW = rimmed(sprite([
+  "....L....",
+  "...LL....",
+  "..LGG....",
+  ".LGGGGGGG",
+  "LGGGGGGGG",
+  ".DGGGGGGG",
+  "..DGG....",
+  "...DD....",
+  "....D....",
+]), COLOR.fur);
+const ARROW_UP = rimmed(sprite([
+  "LLLLLLL..",
+  "LGGGGD...",
+  "LGGGD....",
+  "LGGGGD...",
+  "LGDGGGD..",
+  "LD.DGGGD.",
+  "L...DGGGD",
+  ".....DGD.",
+  "......D..",
+]), COLOR.fur);
+/** An arrow centred on x, y: to the left or the right, and slanting up or not. */
+export function drawArrow(context, x, y, { left, up }) {
+  context.save();
+  context.translate(x, y);
+  if (!left) context.scale(-1, 1);
+  context.drawImage(up ? ARROW_UP : ARROW, -5, -5);
+  context.restore();
+}
+
 /** A round patch made of whole pixels. */
 function disc(context, x, y, radius, color, alpha) {
   const before = context.globalAlpha;
