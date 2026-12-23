@@ -274,7 +274,7 @@ export class Editor {
     const drafts = h("select", { "aria-label": "Your drafts", onchange: () => this.#open(this.drafts.find(({ id }) => id === drafts.value)) });
     const file = h("input", { type: "file", accept: ".txt,text/plain", hidden: true, onchange: () => this.#import(file) });
     const canvas = h("canvas", { "aria-label": "The level you are drawing" });
-    const zoom = h("select", { onchange: () => { this.#dirty = true; } }, [1, 1.5, 2, 3].map((n) => h("option", { value: n, selected: n === 2 }, `${n}×`)));
+    const zoom = h("select", { onchange: () => { this.#dirty = true; } }, [0, 1, 1.5, 2, 3].map((n) => h("option", { value: n }, n ? `${n}×` : "Fit")));
     const undo = button("Undo", () => this.undo(), { title: "Ctrl or Cmd + Z" });
     const redo = button("Redo", () => this.redo(), { title: "Ctrl or Cmd + Shift + Z" });
     const play = button("Try it", () => this.app.testDraft(), { class: "main" });
@@ -303,6 +303,7 @@ export class Editor {
       if (key === "y" || event.shiftKey) this.redo();
       else this.undo();
     });
+    new ResizeObserver(() => { this.#dirty = true; }).observe(canvas.parentElement);
     const loop = () => {
       requestAnimationFrame(loop);
       if (this.#dirty && $("make").open) this.#draw();
@@ -367,6 +368,14 @@ export class Editor {
     }
   }
 
+  /** The largest scale, in quarters, that shows the whole level; a long one scrolls instead of shrinking. */
+  #fit(width, height) {
+    const { clientWidth, clientHeight } = this.fields.canvas.parentElement;
+    const high = Math.floor((clientHeight / height) * 4) / 4;
+    const wide = Math.floor((clientWidth / width) * 4) / 4;
+    return Math.min(3, Math.max(1, Math.min(high, wide)));
+  }
+
   #draw() {
     this.#dirty = false;
     const { level, fields: { canvas, zoom } } = this;
@@ -374,8 +383,9 @@ export class Editor {
     const height = (level.height + EDGE.top + EDGE.bottom) * TILE_PX;
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    canvas.style.width = `${width * zoom.value}px`;
-    canvas.style.height = `${height * zoom.value}px`;
+    const scale = Number(zoom.value) || this.#fit(width, height);
+    canvas.style.width = `${width * scale}px`;
+    canvas.style.height = `${height * scale}px`;
     const context = canvas.getContext("2d");
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.fillStyle = "#8aa4b8";
