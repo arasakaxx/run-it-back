@@ -52,7 +52,7 @@ pictures in `web/media/`. The play in all of them is recorded runs pressed as ke
 ## Not verified, not done
 
 - Nobody has listened to the sounds. They were written as low, soft tones and only measured.
-- Nobody has played it by hand yet. The feel was built by rule and looked at in pictures. Whether a person sees the
+- Only the author has played it by hand; no outside players yet. The feel was built by rule. Whether a newcomer sees the
   turn at the end of the first level, with the arrow or without it, is not known.
 - No real phone, no Firefox. WebKit was tried by hand, not by these tests.
 - No wallet connection: the page uses a throwaway testnet account whose key is in localStorage.
