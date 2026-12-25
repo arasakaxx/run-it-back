@@ -28,8 +28,8 @@ checks formatting, Clippy with warnings as errors, and that no secret key is tra
 
 - Whether the Wasm files build to the same bytes on Linux.
 - The engine in Safari or Firefox.
-- How the game feels to play. The physics constants were chosen on paper and
-  checked by tests and a solver, not by a person with a keyboard.
+- How the game feels to players. The physics constants were chosen on paper and
+  checked by tests and a solver. Only the author has played it; no outside players yet.
 - Security, by a professional auditor. An internal review, separate from the authoring,
   found no way to take a pot; what it did find is fixed.
 

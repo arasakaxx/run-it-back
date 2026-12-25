@@ -52,7 +52,7 @@ Most of the demo's time is two timelocks, set to the shortest the hub accepts.
 |---|---|---|
 | Contracts, replays, pots, refusals and upgrades, all on Stellar testnet | Test XLM, which has no value | Mainnet |
 | The game in the browser, on the same engine as the contract | The players in the scripts and the opening records are computed runs, not people | A security audit |
-| Eight levels, and an editor for your own | | Playtesting by people; demand is untested |
+| Eight levels, and an editor for your own | | Playtesting beyond the author; no outside players yet, demand is untested |
 
 ## How it works
 
