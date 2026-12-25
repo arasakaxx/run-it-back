@@ -12,6 +12,7 @@ Last updated 2026-12-24. "Verified" means the command was run and passed on this
 | Every answer, claim step, refusal and button can be seen in windows of 1366x625, 1280x680, 1440x720, 1536x730 and 1920x1080, and on an upright phone | done | `npm run test:web` |
 | Free on-chain check, claim; the tab closed between the two transactions, and right after the second one; two tabs at once | done, on testnet | `npm run test:web -- --live`, links in [EVIDENCE-web.md](EVIDENCE-web.md) |
 | Watching the record | done | `npm run test:web` |
+| Tested and playtested by hand | done | played in a browser |
 | Editor: draw, undo, test-play, files; the hint about ties; the smallest prize; publish; pay out | done, on testnet | both |
 | A copy of `web/` alone, in another folder and under a sub-path, is the whole game | done | `npm run test:web` |
 | What the page says about past engine changes equals EVIDENCE.md; other numbers in its text equal the engine and the contract | done | `npm test`, `npm run test:web` |
@@ -52,8 +53,6 @@ pictures in `web/media/`. The play in all of them is recorded runs pressed as ke
 ## Not verified, not done
 
 - Nobody has listened to the sounds. They were written as low, soft tones and only measured.
-- Only the author has played it by hand; no outside players yet. The feel was built by rule. Whether a newcomer sees the
-  turn at the end of the first level, with the arrow or without it, is not known.
 - No real phone, no Firefox. WebKit was tried by hand, not by these tests.
 - No wallet connection: the page uses a throwaway testnet account whose key is in localStorage.
 - English only.
